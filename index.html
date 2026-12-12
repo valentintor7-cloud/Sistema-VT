@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema VT - Ventas, Inventario, Salidas y Créditos</title>
+    <link rel="stylesheet" href="valentin.css">
+</head>
+<body class="locked">
+
+    <!-- PANTALLA DE INICIO DE SESIÓN -->
+    <div id="login-screen" class="login-wrapper">
+        <div class="login-card">
+            <div class="login-brand">
+                <div class="brand-icon">VT</div>
+                <div>
+                    <h2>Sistema VT</h2>
+                    <span>Acceso restringido con autorización</span>
+                </div>
+            </div>
+
+            <form id="form-login" onsubmit="iniciarSesion(event)">
+                <div class="form-group">
+                    <label for="login-email">Correo de usuario</label>
+                    <input type="email" id="login-email" placeholder="usuario@correo.com" required autocomplete="username">
+                </div>
+                <div class="form-group">
+                    <label for="login-password">Clave</label>
+                    <input type="password" id="login-password" placeholder="••••••••" required autocomplete="current-password">
+                </div>
+                <button type="submit" id="btn-login" class="btn">Ingresar a Sistema VT</button>
+            </form>
+
+            <div id="login-mensaje" class="login-status"></div>
+        </div>
+    </div>
+
+    <header>
+        <div class="brand">
+            <div class="brand-icon">VT</div>
+            <div>
+                <h1 id="header-nombre-negocio">Sistema VT</h1>
+                <span>Gestión de Ventas e Inventario</span>
+            </div>
+        </div>
+        <div class="header-controls">
+            <span id="usuario-activo-label" class="user-pill"></span>
+            <button class="btn-notif" onclick="activarNotificaciones()">🔔 Alertas</button>
+            <div class="tasa-box">
+                <label for="tasa-dia">Tasa Bs:</label>
+                <input type="number" id="tasa-dia" step="0.01" min="0.01" value="50.00" oninput="actualizarTasa()">
+            </div>
+            <button class="btn-notif" onclick="cerrarSesion()">Salir</button>
+        </div>
+    </header>
+
+    <!-- Banner de Recordatorio de Cobros -->
+    <div id="alert-banner" class="alert-banner">
+        <div class="alert-list" id="alert-text"></div>
+        <button class="btn btn-sm btn-danger" onclick="cambiarTab('creditos', document.getElementById('tab-creditos-btn'))">Cobrar</button>
+    </div>
+
+    <!-- Navegación (Superior en PC / Inferior fija en Celular) -->
+    <nav class="nav-tabs">
+        <button class="tab-btn active" onclick="cambiarTab('ventas', this)">
+            <span class="tab-icon">🛒</span>
+            <span>Ventas</span>
+        </button>
+        <button class="tab-btn" id="tab-creditos-btn" onclick="cambiarTab('creditos', this)">
+            <span class="tab-icon">💳</span>
+            <span>Créditos</span>
+            <span id="badge-vencidos" class="tab-badge">0</span>
+        </button>
+        <button class="tab-btn" onclick="cambiarTab('inventario', this)">
+            <span class="tab-icon">📦</span>
+            <span>Inventario</span>
+        </button>
+        <button class="tab-btn" onclick="cambiarTab('salidas', this)">
+            <span class="tab-icon">📤</span>
+            <span>Salidas</span>
+        </button>
+        <button class="tab-btn" onclick="cambiarTab('clientes', this)">
+            <span class="tab-icon">👥</span>
+            <span>Clientes</span>
+        </button>
+        <button class="tab-btn" onclick="cambiarTab('gastos', this)">
+            <span class="tab-icon">📉</span>
+            <span>Gastos</span>
+        </button>
+    </nav>
+
+    <div class="container">
+        <!-- Resumen Financiero -->
+        <div class="stats-grid">
+            <div class="stat-card green">
+                <span>Cobrado en Caja</span>
+                <h3 id="stat-ventas-usd">$0.00</h3>
+                <small id="stat-ventas-bs">0.00 Bs</small>
+            </div>
+            <div class="stat-card orange">
+                <span>Por Cobrar</span>
+                <h3 id="stat-creditos-usd">$0.00</h3>
+                <small id="stat-creditos-bs">0.00 Bs</small>
+            </div>
+            <div class="stat-card red">
+                <span>Total Gastos</span>
+                <h3 id="stat-gastos-usd">$0.00</h3>
+                <small id="stat-gastos-bs">0.00 Bs</small>
+            </div>
+            <div class="stat-card">
+                <span>Unidades Salidas</span>
+                <h3 id="stat-salidas-und">0 und</h3>
+                <small id="stat-salidas-mov">0 ventas</small>
+            </div>
+        </div>
+
+        <!-- SECCIÓN 1: VENTAS -->
+        <div id="sec-ventas" class="section active">
+            <div class="grid-2">
+                <div class="card">
+                    <h2>🛒 Nueva Venta</h2>
+                    <div id="toast-salida-auto" class="toast-auto"></div>
+                    <form id="form-venta" onsubmit="registrarVenta(event)">
+                        <div class="form-group">
+                            <label>Producto</label>
+                            <select id="venta-producto" required onchange="calcularTotalVenta()"></select>
+                        </div>
+                        <div class="form-group">
+                            <label>Cantidad</label>
+                            <input type="number" id="venta-cantidad" min="1" value="1" required oninput="calcularTotalVenta()">
+                        </div>
+                        <div class="form-group">
+                            <label>Modalidad de Pago</label>
+                            <select id="venta-tipo" onchange="toggleClienteVenta()">
+                                <option value="contado">De Contado</option>
+                                <option value="credito">A Crédito (Fiado)</option>
+                            </select>
+                        </div>
+
+                        <div id="grupo-credito-venta" style="display: none;">
+                            <div class="form-group">
+                                <label>Seleccionar Cliente</label>
+                                <select id="venta-cliente"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Abono Inicial ($ - Opcional)</label>
+                                <input type="number" id="venta-abono-inicial" step="0.01" min="0" value="0">
+                            </div>
+                            <div class="form-group">
+                                <label>Fecha Límite para Cobrar</label>
+                                <input type="date" id="venta-fecha-cobro">
+                            </div>
+                        </div>
+
+                        <div class="calc-preview">
+                            <div>
+                                Total Dólares
+                                <strong id="preview-usd">$0.00</strong>
+                            </div>
+                            <div style="text-align: right;">
+                                Total Bolívares
+                                <strong id="preview-bs">0.00 Bs</strong>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn">Registrar Venta</button>
+                    </form>
+                </div>
+
+                <div class="card">
+                    <h2>📋 Historial de Ventas</h2>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Fecha / Hora</th>
+                                    <th>Producto</th>
+                                    <th>Cant.</th>
+                                    <th>Total ($)</th>
+                                    <th>Total (Bs)</th>
+                                    <th>Tipo</th>
+                                    <th>Factura</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabla-ventas"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECCIÓN 2: CRÉDITOS -->
+        <div id="sec-creditos" class="section">
+            <div class="card">
+                <h2>💳 Ventas a Crédito y Control de Abonos</h2>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Cliente</th>
+                                <th>Producto</th>
+                                <th>Total ($)</th>
+                                <th>Pagado ($)</th>
+                                <th>Debe ($)</th>
+                                <th>Debe (Bs)</th>
+                                <th>Fecha Cobro</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-creditos"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECCIÓN 3: INVENTARIO -->
+        <div id="sec-inventario" class="section">
+            <div class="grid-2">
+                <div class="card">
+                    <h2>📦 Agregar Producto</h2>
+                    <form id="form-producto" onsubmit="agregarProducto(event)">
+                        <div class="form-group">
+                            <label>Nombre del Producto</label>
+                            <input type="text" id="prod-nombre" placeholder="Ej: Smartwatch Ultra" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Precio de Venta ($)</label>
+                            <input type="number" id="prod-precio" step="0.01" min="0.01" placeholder="0.00" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Cantidad en Stock</label>
+                            <input type="number" id="prod-stock" min="1" placeholder="10" required>
+                        </div>
+                        <button type="submit" class="btn">Guardar Producto</button>
+                    </form>
+                </div>
+
+                <div class="card">
+                    <h2>📊 Inventario Actual</h2>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Producto</th>
+                                    <th>Precio ($)</th>
+                                    <th>Precio (Bs)</th>
+                                    <th>Stock</th>
+                                    <th>Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabla-inventario"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECCIÓN 4: CONTROL AUTOMÁTICO DE SALIDAS DE PRODUCTOS -->
+        <div id="sec-salidas" class="section">
+            <div class="card">
+                <div class="card-header-flex">
+                    <h2>🕒 Control Automático de Salidas por Venta</h2>
+                    <div class="filtros-salida">
+                        <input type="date" id="filtro-salida-fecha" onchange="renderizarSalidas()" title="Filtrar por fecha">
+                        <select id="filtro-salida-prod" onchange="renderizarSalidas()">
+                            <option value="todos">Todos los productos</option>
+                        </select>
+                        <select id="filtro-salida-tipo" onchange="renderizarSalidas()">
+                            <option value="todos">Todas las modalidades</option>
+                            <option value="Venta Contado">Venta Contado</option>
+                            <option value="Venta Crédito">Venta Crédito</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="limpiarFiltrosSalidas()">Limpiar</button>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Fecha y Hora</th>
+                                <th>Producto</th>
+                                <th>Salió</th>
+                                <th>Stock Antes</th>
+                                <th>Stock Actual</th>
+                                <th>Detalle de Venta</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-salidas"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECCIÓN 5: CLIENTES -->
+        <div id="sec-clientes" class="section">
+            <div class="grid-2">
+                <div class="card">
+                    <h2>👤 Nuevo Cliente</h2>
+                    <form id="form-cliente" onsubmit="agregarCliente(event)">
+                        <div class="form-group">
+                            <label>Nombre y Apellido</label>
+                            <input type="text" id="cli-nombre" placeholder="Ej: Juan Pérez" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Teléfono / WhatsApp</label>
+                            <input type="tel" id="cli-telefono" placeholder="Ej: 0414-0000000" required>
+                        </div>
+                        <button type="submit" class="btn">Guardar Cliente</button>
+                    </form>
+                </div>
+
+                <div class="card">
+                    <h2>👥 Directorio de Clientes</h2>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Nombre</th>
+                                    <th>Teléfono</th>
+                                    <th>Deuda Total ($)</th>
+                                    <th>Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabla-clientes"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECCIÓN 6: GASTOS -->
+        <div id="sec-gastos" class="section">
+            <div class="grid-2">
+                <div class="card">
+                    <h2>💸 Registrar Gasto</h2>
+                    <form id="form-gasto" onsubmit="agregarGasto(event)">
+                        <div class="form-group">
+                            <label>Descripción del Gasto</label>
+                            <input type="text" id="gasto-desc" placeholder="Ej: Compra de mercancía" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Monto en Dólares ($)</label>
+                            <input type="number" id="gasto-monto" step="0.01" min="0.01" placeholder="0.00" required>
+                        </div>
+                        <button type="submit" class="btn btn-danger">Guardar Gasto</button>
+                    </form>
+                </div>
+
+                <div class="card">
+                    <h2>📉 Registro de Gastos</h2>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Descripción</th>
+                                    <th>Monto ($)</th>
+                                    <th>Monto (Bs)</th>
+                                    <th>Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabla-gastos"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL PARA GESTIONAR ABONOS DE CRÉDITO -->
+    <div id="modal-abono" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="modal-titulo">Registrar Abono</h3>
+                <button class="close-modal" onclick="cerrarModal('modal-abono')">&times;</button>
+            </div>
+            <div id="modal-info-deuda" style="margin-bottom: 1rem; font-size: 0.9rem; line-height: 1.5;"></div>
+            
+            <form id="form-nuevo-abono" onsubmit="guardarNuevoAbono(event)">
+                <input type="hidden" id="abono-venta-id">
+                <div class="form-group">
+                    <label>Monto que paga hoy ($)</label>
+                    <input type="number" id="abono-monto-input" step="0.01" min="0.01" required>
+                </div>
+                <button type="submit" class="btn btn-success">Registrar Pago</button>
+            </form>
+
+            <h4 style="margin-top: 1.25rem; font-size: 0.88rem; color: var(--text-muted);">Historial de Pagos:</h4>
+            <div id="lista-historial-abonos" class="historial-abonos"></div>
+        </div>
+    </div>
+
+    <!-- MODAL DE FACTURA IMPRIMIBLE -->
+    <div id="modal-factura" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>🧾 Factura de Venta</h3>
+                <button class="close-modal" onclick="cerrarModal('modal-factura')">&times;</button>
+            </div>
+
+            <div class="factura-config">
+                <input type="text" id="cfg-negocio" placeholder="Nombre de tu tienda" oninput="guardarConfigFactura()">
+                <input type="text" id="cfg-extra" placeholder="RIF o Teléfono (opcional)" oninput="guardarConfigFactura()">
+            </div>
+
+            <div id="factura-contenido" class="factura-papel"></div>
+
+            <div class="factura-acciones">
+                <button class="btn btn-outline" onclick="cerrarModal('modal-factura')">Cerrar</button>
+                <button class="btn" onclick="window.print()">🖨️ Imprimir / PDF</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+        import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+        // Sustituye estos valores con los de tu proyecto en Firebase Console
+        const FIREBASE_CONFIG = {
+            apiKey: "TU_API_KEY",
+            authDomain: "TU_PROYECTO.firebaseapp.com",
+            projectId: "TU_PROYECTO",
+            storageBucket: "TU_PROYECTO.appspot.com",
+            messagingSenderId: "TU_SENDER_ID",
+            appId: "TU_APP_ID"
+        };
+
+        const NOMBRE_SISTEMA = 'Sistema VT';
+        let tasa = parseFloat(localStorage.getItem('negocio_tasa')) || 50.00;
+        let productos = JSON.parse(localStorage.getItem('negocio_productos')) || [];
+        let clientes = JSON.parse(localStorage.getItem('negocio_clientes')) || [];
+        let ventas = JSON.parse(localStorage.getItem('negocio_ventas')) || [];
+        let gastos = JSON.parse(localStorage.getItem('negocio_gastos')) || [];
+        let salidas = JSON.parse(localStorage.getItem('negocio_salidas')) || [];
+        let configFactura = JSON.parse(localStorage.getItem('negocio_factura_cfg')) || {
+            nombre: NOMBRE_SISTEMA,
+            extra: ''
+        };
+        let ventaFacturaActualId = null;
+
+        document.getElementById('tasa-dia').value = tasa;
+        document.getElementById('cfg-negocio').value = configFactura.nombre;
+        document.getElementById('cfg-extra').value = configFactura.extra;
+        document.getElementById('header-nombre-negocio').textContent = configFactura.nombre || NOMBRE_SISTEMA;
+
+        const firebaseConfigurado = FIREBASE_CONFIG.apiKey !== "TU_API_KEY";
+        let auth = null;
+        let db = null;
+
+        if (firebaseConfigurado) {
+            const app = initializeApp(FIREBASE_CONFIG);
+            auth = getAuth(app);
+            db = getFirestore(app);
+        } else {
+            mostrarMensajeLogin("Configura FIREBASE_CONFIG en index.html para activar la validación remota desde tu teléfono.", "info");
+        }
+
+        function mostrarMensajeLogin(texto, tipo = "error") {
+            const box = document.getElementById('login-mensaje');
+            box.textContent = texto;
+            box.className = `login-status ${tipo}`;
+        }
+
+        function bloquearSistema(mensaje, tipo = "info") {
+            document.body.classList.add('locked');
+            document.getElementById('usuario-activo-label').textContent = '';
+            if (mensaje) mostrarMensajeLogin(mensaje, tipo);
+        }
+
+        function desbloquearSistema(email) {
+            document.getElementById('login-mensaje').className = 'login-status';
+            document.getElementById('usuario-activo-label').textContent = email;
+            document.body.classList.remove('locked');
+            renderizarTodo();
+            verificarCobrosPendientes(true);
+        }
+
+        async function verificarAutorizacionUsuario(user) {
+            if (!db) return false;
+            const refUid = doc(db, "usuarios_autorizados", user.uid);
+            const snapUid = await getDoc(refUid);
+            if (snapUid.exists() && snapUid.data().autorizado === true) {
+                return true;
+            }
+
+            if (user.email) {
+                const refCorreo = doc(db, "usuarios_autorizados", user.email.toLowerCase());
+                const snapCorreo = await getDoc(refCorreo);
+                if (snapCorreo.exists() && snapCorreo.data().autorizado === true) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        window.iniciarSesion = async function(e) {
+            e.preventDefault();
+            if (!firebaseConfigurado || !auth) {
+                mostrarMensajeLogin("Primero configura tus credenciales de Firebase en el código.", "error");
+                return;
+            }
+
+            const email = document.getElementById('login-email').value.trim();
+            const password = document.getElementById('login-password').value;
+            const btn = document.getElementById('btn-login');
+
+            btn.disabled = true;
+            btn.textContent = "Validando...";
+            mostrarMensajeLogin("Verificando credenciales y autorización...", "info");
+
+            try {
+                const cred = await signInWithEmailAndPassword(auth, email, password);
+                const autorizado = await verificarAutorizacionUsuario(cred.user);
+                if (!autorizado) {
+                    await signOut(auth);
+                    bloquearSistema("Tu cuenta aún no está autorizada para usar Sistema VT. Solicita aprobación al administrador.", "error");
+                }
+            } catch (err) {
+                bloquearSistema("Correo o clave incorrectos.", "error");
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "Ingresar a Sistema VT";
+            }
+        };
+
+        window.cerrarSesion = async function() {
+            if (auth) {
+                await signOut(auth);
+            }
+            bloquearSistema("Sesión cerrada.", "info");
+        };
+
+        if (auth) {
+            onAuthStateChanged(auth, async (user) => {
+                if (!user) {
+                    bloquearSistema("", "info");
+                    return;
+                }
+                const autorizado = await verificarAutorizacionUsuario(user);
+                if (autorizado) {
+                    desbloquearSistema(user.email || user.uid);
+                } else {
+                    await signOut(auth);
+                    bloquearSistema("Acceso denegado o revocado desde la administración.", "error");
+                }
+            });
+        }
+
+        function obtenerFechaHoraActual() {
+            const ahora = new Date();
+            const yyyy = ahora.getFullYear();
+            const mm = String(ahora.getMonth() + 1).padStart(2, '0');
+            const dd = String(ahora.getDate()).padStart(2, '0');
+            const hh = String(ahora.getHours()).padStart(2, '0');
+            const min = String(ahora.getMinutes()).padStart(2, '0');
+            const ss = String(ahora.getSeconds()).padStart(2, '0');
+
+            return {
+                fechaISO: `${yyyy}-${mm}-${dd}`,
+                fechaTexto: `${dd}/${mm}/${yyyy}`,
+                horaTexto: `${hh}:${min}:${ss}`,
+                completa: `${dd}/${mm}/${yyyy} ${hh}:${min}:${ss}`
+            };
+        }
+
+        function mostrarAvisoSalidaAutomatica(texto) {
+            const toast = document.getElementById('toast-salida-auto');
+            toast.textContent = texto;
+            toast.classList.add('visible');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.remove('visible');
+            }, 4000);
+        }
+
+        window.guardarConfigFactura = function() {
+            configFactura.nombre = document.getElementById('cfg-negocio').value;
+            configFactura.extra = document.getElementById('cfg-extra').value;
+            localStorage.setItem('negocio_factura_cfg', JSON.stringify(configFactura));
+            document.getElementById('header-nombre-negocio').textContent = configFactura.nombre.trim() || NOMBRE_SISTEMA;
+            if (ventaFacturaActualId) renderizarFactura(ventaFacturaActualId);
+        };
+
+        function guardarDatos() {
+            localStorage.setItem('negocio_tasa', tasa);
+            localStorage.setItem('negocio_productos', JSON.stringify(productos));
+            localStorage.setItem('negocio_clientes', JSON.stringify(clientes));
+            localStorage.setItem('negocio_ventas', JSON.stringify(ventas));
+            localStorage.setItem('negocio_gastos', JSON.stringify(gastos));
+            localStorage.setItem('negocio_salidas', JSON.stringify(salidas));
+            renderizarTodo();
+        }
+
+        function registrarMovimientoSalida({ productoId, productoNombre, cantidad, stockAntes, stockDespues, categoria, motivo, referencia }) {
+            const marcaTiempo = obtenerFechaHoraActual();
+            salidas.unshift({
+                id: Date.now() + Math.random(),
+                fechaISO: marcaTiempo.fechaISO,
+                fechaTexto: marcaTiempo.fechaTexto,
+                horaTexto: marcaTiempo.horaTexto,
+                fechaHora: marcaTiempo.completa,
+                productoId,
+                productoNombre,
+                cantidad,
+                stockAntes,
+                stockDespues,
+                categoria,
+                motivo,
+                referencia: referencia || ''
+            });
+        }
+
+        window.limpiarFiltrosSalidas = function() {
+            document.getElementById('filtro-salida-fecha').value = '';
+            document.getElementById('filtro-salida-prod').value = 'todos';
+            document.getElementById('filtro-salida-tipo').value = 'todos';
+            renderizarSalidas();
+        };
+
+        window.actualizarTasa = function() {
+            const val = parseFloat(document.getElementById('tasa-dia').value);
+            if (val > 0) {
+                tasa = val;
+                localStorage.setItem('negocio_tasa', tasa);
+                calcularTotalVenta();
+                renderizarTodo();
+            }
+        };
+
+        window.cambiarTab = function(tabId, btn) {
+            document.querySelectorAll('.section').forEach(sec => sec.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('sec-' + tabId).classList.add('active');
+            btn.classList.add('active');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        window.cerrarModal = function(id) {
+            document.getElementById(id).classList.remove('open');
+            if (id === 'modal-factura') ventaFacturaActualId = null;
+        };
+
+        window.activarNotificaciones = function() {
+            if (!("Notification" in window)) {
+                alert("Tu navegador no soporta notificaciones externas, pero verás las alertas en pantalla.");
+                return;
+            }
+            Notification.requestPermission().then(permission => {
+                if (permission === "granted") {
+                    new Notification(`${NOMBRE_SISTEMA} - Alertas activadas`, {
+                        body: "Te avisaremos cuando tengas cobros pendientes por fecha."
+                    });
+                    verificarCobrosPendientes(true);
+                } else {
+                    alert("Permiso denegado. Verás las alertas en el banner rojo superior.");
+                }
+            });
+        };
+
+        function verificarCobrosPendientes(lanzarNotif = false) {
+            const hoy = new Date().toISOString().split('T')[0];
+            const deudasVencidas = ventas.filter(v => {
+                const restante = v.totalUsd - v.pagadoUsd;
+                return v.tipo === 'credito' && restante > 0.009 && v.fechaCobro && v.fechaCobro <= hoy;
+            });
+
+            const banner = document.getElementById('alert-banner');
+            const badge = document.getElementById('badge-vencidos');
+
+            if (deudasVencidas.length > 0) {
+                banner.classList.add('visible');
+                badge.style.display = 'inline-block';
+                badge.textContent = deudasVencidas.length;
+
+                const resumen = deudasVencidas.map(d => `${d.clienteNombre} ($${(d.totalUsd - d.pagadoUsd).toFixed(2)})`).join(', ');
+                document.getElementById('alert-text').innerHTML = `<strong>⚠️ Cobros pendientes (${deudasVencidas.length}):</strong> ${resumen}`;
+
+                if (lanzarNotif && "Notification" in window && Notification.permission === "granted") {
+                    new Notification(`${NOMBRE_SISTEMA} - Recordatorio de Cobro`, {
+                        body: `Debes cobrarle a: ${resumen}`
+                    });
+                }
+            } else {
+                banner.classList.remove('visible');
+                badge.style.display = 'none';
+            }
+        }
+
+        window.agregarProducto = function(e) {
+            e.preventDefault();
+            const nombre = document.getElementById('prod-nombre').value.trim();
+            const precio = parseFloat(document.getElementById('prod-precio').value);
+            const stock = parseInt(document.getElementById('prod-stock').value);
+
+            productos.push({ id: Date.now(), nombre, precio, stock });
+            e.target.reset();
+            guardarDatos();
+        };
+
+        window.eliminarProducto = function(id) {
+            productos = productos.filter(p => p.id !== id);
+            guardarDatos();
+        };
+
+        window.agregarCliente = function(e) {
+            e.preventDefault();
+            const nombre = document.getElementById('cli-nombre').value.trim();
+            const telefono = document.getElementById('cli-telefono').value.trim();
+
+            clientes.push({ id: Date.now(), nombre, telefono });
+            e.target.reset();
+            guardarDatos();
+        };
+
+        window.eliminarCliente = function(id) {
+            clientes = clientes.filter(c => c.id !== id);
+            guardarDatos();
+        };
+
+        window.toggleClienteVenta = function() {
+            const tipo = document.getElementById('venta-tipo').value;
+            const grupo = document.getElementById('grupo-credito-venta');
+            grupo.style.display = tipo === 'credito' ? 'block' : 'none';
+            if (tipo === 'credito' && !document.getElementById('venta-fecha-cobro').value) {
+                const semana = new Date();
+                semana.setDate(semana.getDate() + 7);
+                document.getElementById('venta-fecha-cobro').value = semana.toISOString().split('T')[0];
+            }
+        };
+
+        window.calcularTotalVenta = function() {
+            const prodId = parseInt(document.getElementById('venta-producto').value);
+            const cantidad = parseInt(document.getElementById('venta-cantidad').value) || 0;
+            const prod = productos.find(p => p.id === prodId);
+
+            if (prod && cantidad > 0) {
+                const totalUsd = prod.precio * cantidad;
+                const totalBs = totalUsd * tasa;
+                document.getElementById('preview-usd').textContent = `$${totalUsd.toFixed(2)}`;
+                document.getElementById('preview-bs').textContent = `${totalBs.toFixed(2)} Bs`;
+            } else {
+                document.getElementById('preview-usd').textContent = `$0.00`;
+                document.getElementById('preview-bs').textContent = `0.00 Bs`;
+            }
+        };
+
+        window.registrarVenta = function(e) {
+            e.preventDefault();
+            const prodId = parseInt(document.getElementById('venta-producto').value);
+            const cantidad = parseInt(document.getElementById('venta-cantidad').value);
+            const tipo = document.getElementById('venta-tipo').value;
+            const clienteId = parseInt(document.getElementById('venta-cliente').value);
+
+            const prod = productos.find(p => p.id === prodId);
+            if (!prod) return alert('Selecciona un producto válido.');
+            if (prod.stock < cantidad) return alert(`Stock insuficiente. Solo quedan ${prod.stock} unidades.`);
+
+            const marcaTiempo = obtenerFechaHoraActual();
+            const totalUsd = prod.precio * cantidad;
+            let clienteNombre = 'Cliente General';
+            let abonoInicial = 0;
+            let fechaCobro = null;
+            let historialAbonos = [];
+
+            if (tipo === 'credito') {
+                const cli = clientes.find(c => c.id === clienteId);
+                if (!cli) return alert('Para ventas a crédito debes registrar y seleccionar un cliente.');
+                clienteNombre = cli.nombre;
+                abonoInicial = parseFloat(document.getElementById('venta-abono-inicial').value) || 0;
+                if (abonoInicial > totalUsd) return alert('El abono inicial no puede ser mayor al total de la venta.');
+                fechaCobro = document.getElementById('venta-fecha-cobro').value;
+
+                if (abonoInicial > 0) {
+                    historialAbonos.push({
+                        fecha: marcaTiempo.completa,
+                        monto: abonoInicial,
+                        tasa: tasa
+                    });
+                }
+            }
+
+            const stockAntes = prod.stock;
+            prod.stock -= cantidad;
+            const stockDespues = prod.stock;
+
+            const numFac = 'FAC-' + String(Date.now()).slice(-6);
+            const venta = {
+                id: Date.now(),
+                numeroFactura: numFac,
+                fecha: marcaTiempo.fechaTexto,
+                hora: marcaTiempo.horaTexto,
+                productoNombre: prod.nombre,
+                precioUnitarioUsd: prod.precio,
+                cantidad,
+                totalUsd,
+                tasaMomento: tasa,
+                tipo,
+                clienteId: tipo === 'credito' ? clienteId : null,
+                clienteNombre,
+                pagadoUsd: tipo === 'contado' ? totalUsd : abonoInicial,
+                fechaCobro,
+                abonos: historialAbonos
+            };
+
+            registrarMovimientoSalida({
+                productoId: prod.id,
+                productoNombre: prod.nombre,
+                cantidad,
+                stockAntes,
+                stockDespues,
+                categoria: tipo === 'credito' ? 'Venta Crédito' : 'Venta Contado',
+                motivo: tipo === 'credito' ? 'Venta a crédito' : 'Venta de contado',
+                referencia: `${numFac} • ${clienteNombre}`
+            });
+
+            ventas.unshift(venta);
+            e.target.reset();
+            toggleClienteVenta();
+            calcularTotalVenta();
+            guardarDatos();
+            mostrarAvisoSalidaAutomatica(`✓ Salida automática registrada: -${cantidad} und de "${prod.nombre}" (${marcaTiempo.completa}).`);
+        };
+
+        window.abrirFactura = function(ventaId) {
+            ventaFacturaActualId = ventaId;
+            renderizarFactura(ventaId);
+            document.getElementById('modal-factura').classList.add('open');
+        };
+
+        function renderizarFactura(ventaId) {
+            const v = ventas.find(item => item.id === ventaId);
+            if (!v) return;
+
+            const precioUnit = v.precioUnitarioUsd || (v.totalUsd / v.cantidad);
+            const totalBsHoy = v.totalUsd * tasa;
+            const restanteUsd = Math.max(0, v.totalUsd - v.pagadoUsd);
+            const restanteBs = restanteUsd * tasa;
+            const numFac = v.numeroFactura || ('FAC-' + String(v.id).slice(-6));
+            const nombreTienda = (configFactura.nombre || NOMBRE_SISTEMA).trim();
+
+            const bloqueCredito = v.tipo === 'credito' ? `
+                <div class="factura-fila">
+                    <span>Abonado ($):</span>
+                    <strong style="color: var(--success);">$${v.pagadoUsd.toFixed(2)}</strong>
+                </div>
+                <div class="factura-fila">
+                    <span>Saldo Pendiente ($):</span>
+                    <strong style="color: var(--danger);">$${restanteUsd.toFixed(2)} (${restanteBs.toFixed(2)} Bs)</strong>
+                </div>
+                ${v.fechaCobro ? `<div class="factura-fila"><span>Fecha Límite Cobro:</span><span>${v.fechaCobro}</span></div>` : ''}
+            ` : '';
+
+            document.getElementById('factura-contenido').innerHTML = `
+                <div class="factura-top">
+                    <div class="factura-negocio">
+                        <h3>${nombreTienda}</h3>
+                        ${configFactura.extra ? `<p>${configFactura.extra}</p>` : ''}
+                    </div>
+                    <div class="factura-meta">
+                        <p><strong>${numFac}</strong></p>
+                        <p>Fecha: ${v.fecha} ${v.hora || ''}</p>
+                        <p>Tasa: ${tasa.toFixed(2)} Bs/$</p>
+                    </div>
+                </div>
+
+                <div style="font-size: 0.85rem; margin-bottom: 0.5rem;">
+                    <strong>Cliente:</strong> ${v.clienteNombre} &nbsp;|&nbsp;
+                    <strong>Modalidad:</strong> ${v.tipo === 'credito' ? 'Crédito' : 'Contado'}
+                </div>
+
+                <table class="factura-tabla">
+                    <thead>
+                        <tr>
+                            <th>Descripción</th>
+                            <th>Cant.</th>
+                            <th>P. Unit</th>
+                            <th style="text-align:right;">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>${v.productoNombre}</td>
+                            <td>${v.cantidad}</td>
+                            <td>$${precioUnit.toFixed(2)}</td>
+                            <td style="text-align:right;">$${v.totalUsd.toFixed(2)}</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="factura-totales">
+                    <div class="factura-fila factura-total-final">
+                        <span>TOTAL ($):</span>
+                        <span>$${v.totalUsd.toFixed(2)}</span>
+                    </div>
+                    <div class="factura-fila factura-total-final">
+                        <span>TOTAL (Bs):</span>
+                        <span>${totalBsHoy.toFixed(2)} Bs</span>
+                    </div>
+                    ${bloqueCredito}
+                </div>
+
+                <div class="factura-pie">
+                    ¡Gracias por su compra!
+                </div>
+            `;
+        }
+
+        window.abrirModalAbono = function(ventaId) {
+            const venta = ventas.find(v => v.id === ventaId);
+            if (!venta) return;
+
+            const restante = venta.totalUsd - venta.pagadoUsd;
+            document.getElementById('abono-venta-id').value = venta.id;
+            document.getElementById('modal-titulo').textContent = `Abonos • ${venta.clienteNombre}`;
+            document.getElementById('modal-info-deuda').innerHTML = `
+                Producto: <strong>${venta.productoNombre} (x${venta.cantidad})</strong><br>
+                Total: <strong>$${venta.totalUsd.toFixed(2)}</strong> • 
+                Pagado: <strong style="color: var(--success)">$${venta.pagadoUsd.toFixed(2)}</strong><br>
+                Restante: <strong style="color: var(--danger)">$${restante.toFixed(2)} (${(restante * tasa).toFixed(2)} Bs)</strong>
+            `;
+
+            const inputMonto = document.getElementById('abono-monto-input');
+            inputMonto.max = restante.toFixed(2);
+            inputMonto.value = restante > 0 ? restante.toFixed(2) : '';
+            document.getElementById('form-nuevo-abono').style.display = restante <= 0.009 ? 'none' : 'block';
+
+            const lista = document.getElementById('lista-historial-abonos');
+            const abonos = venta.abonos || [];
+            lista.innerHTML = abonos.length
+                ? abonos.map(a => `<div class="abono-item"><span>📅 ${a.fecha}</span><strong>+$${a.monto.toFixed(2)} (${(a.monto * a.tasa).toFixed(2)} Bs)</strong></div>`).join('')
+                : '<div class="empty-state" style="padding: 1rem;">Aún no hay abonos registrados.</div>';
+
+            document.getElementById('modal-abono').classList.add('open');
+        };
+
+        window.guardarNuevoAbono = function(e) {
+            e.preventDefault();
+            const ventaId = parseInt(document.getElementById('abono-venta-id').value);
+            const monto = parseFloat(document.getElementById('abono-monto-input').value);
+            const venta = ventas.find(v => v.id === ventaId);
+            if (!venta) return;
+
+            const restante = venta.totalUsd - venta.pagadoUsd;
+            if (monto <= 0 || monto > restante + 0.01) {
+                return alert('El monto supera la deuda pendiente.');
+            }
+
+            const marcaTiempo = obtenerFechaHoraActual();
+            if (!venta.abonos) venta.abonos = [];
+            venta.abonos.push({
+                fecha: marcaTiempo.completa,
+                monto: monto,
+                tasa: tasa
+            });
+
+            venta.pagadoUsd = Math.min(venta.totalUsd, venta.pagadoUsd + monto);
+            guardarDatos();
+            abrirModalAbono(ventaId);
+        };
+
+        window.agregarGasto = function(e) {
+            e.preventDefault();
+            const desc = document.getElementById('gasto-desc').value.trim();
+            const montoUsd = parseFloat(document.getElementById('gasto-monto').value);
+
+            gastos.unshift({
+                id: Date.now(),
+                fecha: obtenerFechaHoraActual().fechaTexto,
+                desc,
+                montoUsd
+            });
+
+            e.target.reset();
+            guardarDatos();
+        };
+
+        window.eliminarGasto = function(id) {
+            gastos = gastos.filter(g => g.id !== id);
+            guardarDatos();
+        };
+
+        window.renderizarSalidas = function() {
+            const filtroFecha = document.getElementById('filtro-salida-fecha').value;
+            const filtroProd = document.getElementById('filtro-salida-prod').value;
+            const filtroTipo = document.getElementById('filtro-salida-tipo').value;
+
+            const filtradas = salidas.filter(s => {
+                if (s.categoria === 'Salida Manual') return false;
+                const matchFecha = !filtroFecha || s.fechaISO === filtroFecha;
+                const matchProd = filtroProd === 'todos' || s.productoNombre === filtroProd;
+                const matchTipo = filtroTipo === 'todos' || s.categoria === filtroTipo;
+                return matchFecha && matchProd && matchTipo;
+            });
+
+            document.getElementById('tabla-salidas').innerHTML = filtradas.length
+                ? filtradas.map(s => {
+                    const badgeClass = s.categoria === 'Venta Crédito' ? 'badge-credito' : 'badge-contado';
+                    const fechaMostrada = s.fechaTexto || (s.fechaHora ? s.fechaHora.split(' ')[0] : '');
+                    const horaMostrada = s.horaTexto || (s.fechaHora ? s.fechaHora.split(' ')[1] : '');
+
+                    return `
+                        <tr>
+                            <td data-label="Fecha y Hora">
+                                <div class="fecha-hora-cell">
+                                    <span class="fecha-tag">📅 ${fechaMostrada}</span>
+                                    <span class="hora-tag">🕒 ${horaMostrada}</span>
+                                </div>
+                            </td>
+                            <td data-label="Producto"><strong>${s.productoNombre}</strong></td>
+                            <td data-label="Salió"><span class="badge badge-vencido">-${s.cantidad} und</span></td>
+                            <td data-label="Stock Antes">${s.stockAntes} und</td>
+                            <td data-label="Stock Actual"><strong>${s.stockDespues} und</strong></td>
+                            <td data-label="Detalle de Venta">
+                                <span class="badge ${badgeClass}">${s.motivo}</span>
+                                ${s.referencia ? `<div style="font-size:0.78rem; color:var(--text-muted); margin-top:2px;">${s.referencia}</div>` : ''}
+                            </td>
+                        </tr>
+                    `;
+                }).join('')
+                : '<tr><td colspan="6" class="empty-state">No hay salidas registradas para este filtro.</td></tr>';
+        };
+
+        function renderizarTodo() {
+            const hoy = new Date().toISOString().split('T')[0];
+
+            const selProd = document.getElementById('venta-producto');
+            const selCli = document.getElementById('venta-cliente');
+            const filtroProd = document.getElementById('filtro-salida-prod');
+            const valorFiltroActual = filtroProd.value;
+
+            selProd.innerHTML = productos.length
+                ? productos.map(p => `<option value="${p.id}">${p.nombre} - $${p.precio.toFixed(2)} (Disp: ${p.stock})</option>`).join('')
+                : '<option value="">Sin productos en inventario</option>';
+
+            const salidasVentas = salidas.filter(s => s.categoria !== 'Salida Manual');
+            const nombresUnicos = [...new Set([...productos.map(p => p.nombre), ...salidasVentas.map(s => s.productoNombre)])];
+            filtroProd.innerHTML = `<option value="todos">Todos los productos</option>` +
+                nombresUnicos.map(n => `<option value="${n}">${n}</option>`).join('');
+            if ([...filtroProd.options].some(o => o.value === valorFiltroActual)) {
+                filtroProd.value = valorFiltroActual;
+            }
+
+            selCli.innerHTML = clientes.length
+                ? clientes.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('')
+                : '<option value="">Registra un cliente primero</option>';
+
+            calcularTotalVenta();
+
+            document.getElementById('tabla-inventario').innerHTML = productos.length 
+                ? productos.map(p => `
+                    <tr>
+                        <td data-label="Producto"><strong>${p.nombre}</strong></td>
+                        <td data-label="Precio ($)">$${p.precio.toFixed(2)}</td>
+                        <td data-label="Precio (Bs)">${(p.precio * tasa).toFixed(2)} Bs</td>
+                        <td data-label="Stock"><span class="badge ${p.stock <= 3 ? 'badge-vencido' : 'badge-contado'}">${p.stock} und</span></td>
+                        <td data-label="Acción"><button class="btn btn-sm btn-danger" onclick="eliminarProducto(${p.id})">Eliminar</button></td>
+                    </tr>
+                `).join('')
+                : '<tr><td colspan="5" class="empty-state">No hay productos registrados aún.</td></tr>';
+
+            document.getElementById('tabla-ventas').innerHTML = ventas.length
+                ? ventas.map(v => `
+                    <tr>
+                        <td data-label="Fecha / Hora">
+                            <div class="fecha-hora-cell">
+                                <span class="fecha-tag">${v.fecha}</span>
+                                ${v.hora ? `<span class="hora-tag">${v.hora}</span>` : ''}
+                            </div>
+                        </td>
+                        <td data-label="Producto"><strong>${v.productoNombre}</strong></td>
+                        <td data-label="Cantidad">${v.cantidad}</td>
+                        <td data-label="Total ($)">$${v.totalUsd.toFixed(2)}</td>
+                        <td data-label="Total (Bs)">${(v.totalUsd * v.tasaMomento).toFixed(2)} Bs</td>
+                        <td data-label="Modalidad"><span class="badge ${v.tipo === 'contado' ? 'badge-contado' : 'badge-credito'}">${v.tipo.toUpperCase()}</span></td>
+                        <td data-label="Factura"><button class="btn btn-sm btn-outline" onclick="abrirFactura(${v.id})">🧾 Factura</button></td>
+                    </tr>
+                `).join('')
+                : '<tr><td colspan="7" class="empty-state">Aún no has registrado ventas.</td></tr>';
+
+            const creditos = ventas.filter(v => v.tipo === 'credito');
+            document.getElementById('tabla-creditos').innerHTML = creditos.length
+                ? creditos.map(c => {
+                    const restante = c.totalUsd - c.pagadoUsd;
+                    const saldado = restante <= 0.009;
+                    const vencido = !saldado && c.fechaCobro && c.fechaCobro <= hoy;
+
+                    return `
+                        <tr class="${vencido ? 'fila-vencida' : ''}">
+                            <td data-label="Cliente"><strong>${c.clienteNombre}</strong></td>
+                            <td data-label="Producto">${c.productoNombre} (x${c.cantidad})</td>
+                            <td data-label="Total ($)">$${c.totalUsd.toFixed(2)}</td>
+                            <td data-label="Pagado ($)" style="color: var(--success); font-weight: 700;">$${c.pagadoUsd.toFixed(2)}</td>
+                            <td data-label="Debe ($)" style="color: ${saldado ? 'var(--text-muted)' : 'var(--danger)'}; font-weight: 700;">$${restante.toFixed(2)}</td>
+                            <td data-label="Debe (Bs)">${(restante * tasa).toFixed(2)} Bs</td>
+                            <td data-label="Fecha Cobro">
+                                ${saldado 
+                                    ? '<span class="badge badge-pagado">PAGADO</span>' 
+                                    : `<span class="badge ${vencido ? 'badge-vencido' : 'badge-credito'}">${c.fechaCobro || 'Sin fecha'}</span>`
+                                }
+                            </td>
+                            <td data-label="Acciones">
+                                <div class="acciones-grupo">
+                                    <button class="btn btn-sm ${saldado ? 'btn-secondary' : 'btn-success'}" onclick="abrirModalAbono(${c.id})">
+                                        ${saldado ? 'Pagos' : 'Abonar'}
+                                    </button>
+                                    <button class="btn btn-sm btn-outline" onclick="abrirFactura(${c.id})">🧾</button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('')
+                : '<tr><td colspan="8" class="empty-state">No hay ventas a crédito registradas.</td></tr>';
+
+            document.getElementById('tabla-clientes').innerHTML = clientes.length
+                ? clientes.map(cli => {
+                    const deuda = ventas
+                        .filter(v => v.tipo === 'credito' && v.clienteId === cli.id)
+                        .reduce((acc, v) => acc + (v.totalUsd - v.pagadoUsd), 0);
+                    return `
+                        <tr>
+                            <td data-label="Nombre"><strong>${cli.nombre}</strong></td>
+                            <td data-label="Teléfono">${cli.telefono}</td>
+                            <td data-label="Deuda Total">$${deuda.toFixed(2)}</td>
+                            <td data-label="Acción"><button class="btn btn-sm btn-danger" onclick="eliminarCliente(${cli.id})">Eliminar</button></td>
+                        </tr>
+                    `;
+                }).join('')
+                : '<tr><td colspan="4" class="empty-state">No hay clientes registrados.</td></tr>';
+
+            document.getElementById('tabla-gastos').innerHTML = gastos.length
+                ? gastos.map(g => `
+                    <tr>
+                        <td data-label="Fecha">${g.fecha}</td>
+                        <td data-label="Descripción"><strong>${g.desc}</strong></td>
+                        <td data-label="Monto ($)">$${g.montoUsd.toFixed(2)}</td>
+                        <td data-label="Monto (Bs)">${(g.montoUsd * tasa).toFixed(2)} Bs</td>
+                        <td data-label="Acción"><button class="btn btn-sm btn-danger" onclick="eliminarGasto(${g.id})">Eliminar</button></td>
+                    </tr>
+                `).join('')
+                : '<tr><td colspan="5" class="empty-state">No hay gastos registrados.</td></tr>';
+
+            renderizarSalidas();
+
+            const totalCobrado = ventas.reduce((acc, v) => acc + v.pagadoUsd, 0);
+            const totalPorCobrar = ventas.reduce((acc, v) => acc + (v.totalUsd - v.pagadoUsd), 0);
+            const totalGastos = gastos.reduce((acc, g) => acc + g.montoUsd, 0);
+            const totalUnidadesSalidas = salidasVentas.reduce((acc, s) => acc + s.cantidad, 0);
+
+            document.getElementById('stat-ventas-usd').textContent = `$${totalCobrado.toFixed(2)}`;
+            document.getElementById('stat-ventas-bs').textContent = `${(totalCobrado * tasa).toFixed(2)} Bs`;
+
+            document.getElementById('stat-creditos-usd').textContent = `$${totalPorCobrar.toFixed(2)}`;
+            document.getElementById('stat-creditos-bs').textContent = `${(totalPorCobrar * tasa).toFixed(2)} Bs`;
+
+            document.getElementById('stat-gastos-usd').textContent = `$${totalGastos.toFixed(2)}`;
+            document.getElementById('stat-gastos-bs').textContent = `${(totalGastos * tasa).toFixed(2)} Bs`;
+
+            document.getElementById('stat-salidas-und').textContent = `${totalUnidadesSalidas} und`;
+            document.getElementById('stat-salidas-mov').textContent = `${salidasVentas.length} venta(s)`;
+
+            verificarCobrosPendientes(false);
+        }
+    </script>
+</body>
+</html>
