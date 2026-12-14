@@ -5,6 +5,79 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sistema VT - Ventas, Inventario, Salidas y Créditos</title>
     <link rel="stylesheet" href="valentin.css">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0f172a">
+    <style>
+        .carrito-box {
+            margin-top: 0.75rem;
+            margin-bottom: 1rem;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-radius: 10px;
+            padding: 0.75rem;
+            background: rgba(15, 23, 42, 0.03);
+        }
+        .carrito-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+            font-size: 0.88rem;
+        }
+        .carrito-item:last-child {
+            border-bottom: none;
+        }
+        .carrito-vacio {
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 0.86rem;
+            padding: 0.75rem 0.25rem;
+        }
+        .dia-bloque {
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-radius: 12px;
+            margin-bottom: 1.25rem;
+            overflow: hidden;
+        }
+        .cierre-dia-header {
+            background: rgba(59, 130, 246, 0.08);
+            padding: 0.85rem 1rem;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+        }
+        .cierre-dia-top {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.6rem;
+        }
+        .cierre-dia-titulo {
+            font-weight: 700;
+            font-size: 0.98rem;
+        }
+        .cierre-dia-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+            gap: 0.5rem;
+            font-size: 0.82rem;
+        }
+        .cierre-pill {
+            background: rgba(255, 255, 255, 0.75);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            border-radius: 8px;
+            padding: 0.45rem 0.6rem;
+        }
+        .cierre-pill span {
+            display: block;
+            color: var(--text-muted);
+            font-size: 0.74rem;
+        }
+        .cierre-pill strong {
+            font-size: 0.9rem;
+        }
+    </style>
 </head>
 <body class="locked">
 
@@ -48,7 +121,7 @@
             <button class="btn-notif" onclick="activarNotificaciones()">🔔 Alertas</button>
             <div class="tasa-box">
                 <label for="tasa-dia">Tasa Bs:</label>
-                <input type="number" id="tasa-dia" step="0.01" min="0.01" value="50.00" oninput="actualizarTasa()">
+                <input type="number" id="tasa-dia" step="0.01" min="0.01" value="50.00" onchange="actualizarTasa()">
             </div>
             <button class="btn-notif" onclick="cerrarSesion()">Salir</button>
         </div>
@@ -60,7 +133,7 @@
         <button class="btn btn-sm btn-danger" onclick="cambiarTab('creditos', document.getElementById('tab-creditos-btn'))">Cobrar</button>
     </div>
 
-    <!-- Navegación (Superior en PC / Inferior fija en Celular) -->
+    <!-- Navegación -->
     <nav class="nav-tabs">
         <button class="tab-btn active" onclick="cambiarTab('ventas', this)">
             <span class="tab-icon">🛒</span>
@@ -118,17 +191,35 @@
         <div id="sec-ventas" class="section active">
             <div class="grid-2">
                 <div class="card">
-                    <h2>🛒 Nueva Venta</h2>
+                    <h2>🛒 Nueva Factura / Venta</h2>
                     <div id="toast-salida-auto" class="toast-auto"></div>
-                    <form id="form-venta" onsubmit="registrarVenta(event)">
-                        <div class="form-group">
-                            <label>Producto</label>
-                            <select id="venta-producto" required onchange="calcularTotalVenta()"></select>
-                        </div>
+
+                    <div class="form-group">
+                        <label>Producto</label>
+                        <select id="venta-producto" onchange="actualizarPrecioUnitarioInput()"></select>
+                    </div>
+
+                    <div class="grid-2" style="gap: 0.75rem;">
                         <div class="form-group">
                             <label>Cantidad</label>
-                            <input type="number" id="venta-cantidad" min="1" value="1" required oninput="calcularTotalVenta()">
+                            <input type="number" id="venta-cantidad" min="1" value="1">
                         </div>
+                        <div class="form-group">
+                            <label>Precio Unit. ($)</label>
+                            <input type="number" id="venta-precio-unit" step="0.01" min="0.01" placeholder="0.00">
+                        </div>
+                    </div>
+
+                    <button type="button" class="btn btn-outline" onclick="agregarAlCarrito()">➕ Agregar Producto a la Factura</button>
+
+                    <div class="carrito-box">
+                        <strong style="font-size: 0.88rem; display: block; margin-bottom: 0.35rem;">Detalle de la Factura en Curso:</strong>
+                        <div id="lista-carrito-factura">
+                            <div class="carrito-vacio">Aún no has agregado productos a esta factura.</div>
+                        </div>
+                    </div>
+
+                    <form id="form-venta" onsubmit="registrarVenta(event)">
                         <div class="form-group">
                             <label>Modalidad de Pago</label>
                             <select id="venta-tipo" onchange="toggleClienteVenta()">
@@ -154,36 +245,21 @@
 
                         <div class="calc-preview">
                             <div>
-                                Total Dólares
+                                Total Factura ($)
                                 <strong id="preview-usd">$0.00</strong>
                             </div>
                             <div style="text-align: right;">
-                                Total Bolívares
+                                Total Factura (Bs)
                                 <strong id="preview-bs">0.00 Bs</strong>
                             </div>
                         </div>
-                        <button type="submit" class="btn">Registrar Venta</button>
+                        <button type="submit" id="btn-registrar-venta" class="btn">Confirmar y Registrar Factura</button>
                     </form>
                 </div>
 
                 <div class="card">
-                    <h2>📋 Historial de Ventas</h2>
-                    <div class="table-responsive">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>Fecha / Hora</th>
-                                    <th>Producto</th>
-                                    <th>Cant.</th>
-                                    <th>Total ($)</th>
-                                    <th>Total (Bs)</th>
-                                    <th>Tipo</th>
-                                    <th>Factura</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tabla-ventas"></tbody>
-                        </table>
-                    </div>
+                    <h2>📋 Ventas por Día y Cierre de Caja</h2>
+                    <div id="contenedor-ventas-por-dia"></div>
                 </div>
             </div>
         </div>
@@ -197,7 +273,7 @@
                         <thead>
                             <tr>
                                 <th>Cliente</th>
-                                <th>Producto</th>
+                                <th>Productos</th>
                                 <th>Total ($)</th>
                                 <th>Pagado ($)</th>
                                 <th>Debe ($)</th>
@@ -398,8 +474,8 @@
             </div>
 
             <div class="factura-config">
-                <input type="text" id="cfg-negocio" placeholder="Nombre de tu tienda" oninput="guardarConfigFactura()">
-                <input type="text" id="cfg-extra" placeholder="RIF o Teléfono (opcional)" oninput="guardarConfigFactura()">
+                <input type="text" id="cfg-negocio" placeholder="Nombre de tu tienda" onchange="guardarConfigFactura()">
+                <input type="text" id="cfg-extra" placeholder="RIF o Teléfono (opcional)" onchange="guardarConfigFactura()">
             </div>
 
             <div id="factura-contenido" class="factura-papel"></div>
@@ -414,47 +490,53 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
         import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-        import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+        import {
+            getFirestore,
+            doc,
+            getDoc,
+            setDoc,
+            updateDoc,
+            deleteDoc,
+            collection,
+            onSnapshot
+        } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-        // Sustituye estos valores con los de tu proyecto en Firebase Console
         const FIREBASE_CONFIG = {
             apiKey: "AIzaSyC8Dp5-L8TvBFETK8pnLgHJWr5i0ap0GQg",
             authDomain: "sistema-vt-72df7.firebaseapp.com",
             projectId: "sistema-vt-72df7",
-            storageBucket:
-            "sistema-vt-72df7.firebasestorage.app",
+            storageBucket: "sistema-vt-72df7.firebasestorage.app",
             messagingSenderId: "167919447530",
             appId: "1:167919447530:web:ddb9c31a19af51f5f79693"
         };
 
         const NOMBRE_SISTEMA = 'Sistema VT';
-        let tasa = parseFloat(localStorage.getItem('negocio_tasa')) || 50.00;
-        let productos = JSON.parse(localStorage.getItem('negocio_productos')) || [];
-        let clientes = JSON.parse(localStorage.getItem('negocio_clientes')) || [];
-        let ventas = JSON.parse(localStorage.getItem('negocio_ventas')) || [];
-        let gastos = JSON.parse(localStorage.getItem('negocio_gastos')) || [];
-        let salidas = JSON.parse(localStorage.getItem('negocio_salidas')) || [];
-        let configFactura = JSON.parse(localStorage.getItem('negocio_factura_cfg')) || {
-            nombre: NOMBRE_SISTEMA,
-            extra: ''
-        };
+        let tasa = 50.00;
+        let productos = [];
+        let clientes = [];
+        let ventas = [];
+        let gastos = [];
+        let salidas = [];
+        let carritoFactura = [];
+        let configFactura = { nombre: NOMBRE_SISTEMA, extra: '' };
         let ventaFacturaActualId = null;
+        let usuarioActualEmail = '';
+        let unsubscribers = [];
 
         document.getElementById('tasa-dia').value = tasa;
         document.getElementById('cfg-negocio').value = configFactura.nombre;
         document.getElementById('cfg-extra').value = configFactura.extra;
-        document.getElementById('header-nombre-negocio').textContent = configFactura.nombre || NOMBRE_SISTEMA;
+        document.getElementById('header-nombre-negocio').textContent = configFactura.nombre;
 
-        const firebaseConfigurado = FIREBASE_CONFIG.apiKey !== "TU_API_KEY";
-        let auth = null;
-        let db = null;
+        const app = initializeApp(FIREBASE_CONFIG);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
 
-        if (firebaseConfigurado) {
-            const app = initializeApp(FIREBASE_CONFIG);
-            auth = getAuth(app);
-            db = getFirestore(app);
-        } else {
-            mostrarMensajeLogin("Configura FIREBASE_CONFIG en index.html para activar la validación remota desde tu teléfono.", "info");
+        function limpiarSuscripciones() {
+            unsubscribers.forEach(unsub => {
+                try { unsub(); } catch (_) {}
+            });
+            unsubscribers = [];
         }
 
         function mostrarMensajeLogin(texto, tipo = "error") {
@@ -464,21 +546,80 @@
         }
 
         function bloquearSistema(mensaje, tipo = "info") {
+            limpiarSuscripciones();
             document.body.classList.add('locked');
             document.getElementById('usuario-activo-label').textContent = '';
             if (mensaje) mostrarMensajeLogin(mensaje, tipo);
         }
 
+        function suscribirseColecciones() {
+            limpiarSuscripciones();
+
+            unsubscribers.push(onSnapshot(collection(db, "inventario"), (snap) => {
+                productos = snap.docs.map(d => ({ ...d.data(), id: d.data().id || d.id, _docId: d.id }));
+                actualizarPrecioUnitarioInput();
+                renderizarTodo();
+            }));
+
+            unsubscribers.push(onSnapshot(collection(db, "clientes"), (snap) => {
+                clientes = snap.docs.map(d => ({ ...d.data(), id: d.data().id || d.id, _docId: d.id }));
+                renderizarTodo();
+            }));
+
+            unsubscribers.push(onSnapshot(collection(db, "ventas"), (snap) => {
+                ventas = snap.docs
+                    .map(d => ({ ...d.data(), id: d.data().id || d.id, _docId: d.id }))
+                    .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+                renderizarTodo();
+                if (ventaFacturaActualId) renderizarFactura(ventaFacturaActualId);
+            }));
+
+            unsubscribers.push(onSnapshot(collection(db, "gastos"), (snap) => {
+                gastos = snap.docs
+                    .map(d => ({ ...d.data(), id: d.data().id || d.id, _docId: d.id }))
+                    .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+                renderizarTodo();
+            }));
+
+            unsubscribers.push(onSnapshot(collection(db, "salidas"), (snap) => {
+                salidas = snap.docs
+                    .map(d => ({ ...d.data(), id: d.data().id || d.id, _docId: d.id }))
+                    .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+                renderizarTodo();
+            }));
+
+            unsubscribers.push(onSnapshot(doc(db, "configuracion", "general"), (snap) => {
+                if (snap.exists()) {
+                    const data = snap.data();
+                    if (typeof data.tasa === 'number' && data.tasa > 0) {
+                        tasa = data.tasa;
+                        document.getElementById('tasa-dia').value = tasa;
+                    }
+                    if (data.factura) {
+                        configFactura = {
+                            nombre: data.factura.nombre || NOMBRE_SISTEMA,
+                            extra: data.factura.extra || ''
+                        };
+                        document.getElementById('cfg-negocio').value = configFactura.nombre;
+                        document.getElementById('cfg-extra').value = configFactura.extra;
+                        document.getElementById('header-nombre-negocio').textContent = configFactura.nombre.trim() || NOMBRE_SISTEMA;
+                    }
+                    renderizarTodo();
+                    if (ventaFacturaActualId) renderizarFactura(ventaFacturaActualId);
+                }
+            }));
+        }
+
         function desbloquearSistema(email) {
+            usuarioActualEmail = email;
             document.getElementById('login-mensaje').className = 'login-status';
             document.getElementById('usuario-activo-label').textContent = email;
             document.body.classList.remove('locked');
-            renderizarTodo();
+            suscribirseColecciones();
             verificarCobrosPendientes(true);
         }
 
         async function verificarAutorizacionUsuario(user) {
-            if (!db) return false;
             const refUid = doc(db, "usuarios_autorizados", user.uid);
             const snapUid = await getDoc(refUid);
             if (snapUid.exists() && snapUid.data().autorizado === true) {
@@ -497,11 +638,6 @@
 
         window.iniciarSesion = async function(e) {
             e.preventDefault();
-            if (!firebaseConfigurado || !auth) {
-                mostrarMensajeLogin("Primero configura tus credenciales de Firebase en el código.", "error");
-                return;
-            }
-
             const email = document.getElementById('login-email').value.trim();
             const password = document.getElementById('login-password').value;
             const btn = document.getElementById('btn-login');
@@ -526,27 +662,24 @@
         };
 
         window.cerrarSesion = async function() {
-            if (auth) {
-                await signOut(auth);
-            }
+            carritoFactura = [];
+            await signOut(auth);
             bloquearSistema("Sesión cerrada.", "info");
         };
 
-        if (auth) {
-            onAuthStateChanged(auth, async (user) => {
-                if (!user) {
-                    bloquearSistema("", "info");
-                    return;
-                }
-                const autorizado = await verificarAutorizacionUsuario(user);
-                if (autorizado) {
-                    desbloquearSistema(user.email || user.uid);
-                } else {
-                    await signOut(auth);
-                    bloquearSistema("Acceso denegado o revocado desde la administración.", "error");
-                }
-            });
-        }
+        onAuthStateChanged(auth, async (user) => {
+            if (!user) {
+                bloquearSistema("", "info");
+                return;
+            }
+            const autorizado = await verificarAutorizacionUsuario(user);
+            if (autorizado) {
+                desbloquearSistema(user.email || user.uid);
+            } else {
+                await signOut(auth);
+                bloquearSistema("Acceso denegado o revocado desde la administración.", "error");
+            }
+        });
 
         function obtenerFechaHoraActual() {
             const ahora = new Date();
@@ -558,11 +691,23 @@
             const ss = String(ahora.getSeconds()).padStart(2, '0');
 
             return {
+                timestamp: ahora.getTime(),
                 fechaISO: `${yyyy}-${mm}-${dd}`,
                 fechaTexto: `${dd}/${mm}/${yyyy}`,
                 horaTexto: `${hh}:${min}:${ss}`,
                 completa: `${dd}/${mm}/${yyyy} ${hh}:${min}:${ss}`
             };
+        }
+
+        function formatearEtiquetaDia(fechaISO, fechaTexto) {
+            const hoyISO = obtenerFechaHoraActual().fechaISO;
+            const ayerDate = new Date();
+            ayerDate.setDate(ayerDate.getDate() - 1);
+            const ayerISO = `${ayerDate.getFullYear()}-${String(ayerDate.getMonth() + 1).padStart(2, '0')}-${String(ayerDate.getDate()).padStart(2, '0')}`;
+
+            if (fechaISO === hoyISO) return `Hoy • ${fechaTexto || fechaISO}`;
+            if (fechaISO === ayerISO) return `Ayer • ${fechaTexto || fechaISO}`;
+            return `Día ${fechaTexto || fechaISO}`;
         }
 
         function mostrarAvisoSalidaAutomatica(texto) {
@@ -575,57 +720,21 @@
             }, 4000);
         }
 
-        window.guardarConfigFactura = function() {
+        window.guardarConfigFactura = async function() {
             configFactura.nombre = document.getElementById('cfg-negocio').value;
             configFactura.extra = document.getElementById('cfg-extra').value;
-            localStorage.setItem('negocio_factura_cfg', JSON.stringify(configFactura));
             document.getElementById('header-nombre-negocio').textContent = configFactura.nombre.trim() || NOMBRE_SISTEMA;
             if (ventaFacturaActualId) renderizarFactura(ventaFacturaActualId);
+            await setDoc(doc(db, "configuracion", "general"), { tasa, factura: configFactura }, { merge: true });
         };
 
-        function guardarDatos() {
-            localStorage.setItem('negocio_tasa', tasa);
-            localStorage.setItem('negocio_productos', JSON.stringify(productos));
-            localStorage.setItem('negocio_clientes', JSON.stringify(clientes));
-            localStorage.setItem('negocio_ventas', JSON.stringify(ventas));
-            localStorage.setItem('negocio_gastos', JSON.stringify(gastos));
-            localStorage.setItem('negocio_salidas', JSON.stringify(salidas));
-            renderizarTodo();
-        }
-
-        function registrarMovimientoSalida({ productoId, productoNombre, cantidad, stockAntes, stockDespues, categoria, motivo, referencia }) {
-            const marcaTiempo = obtenerFechaHoraActual();
-            salidas.unshift({
-                id: Date.now() + Math.random(),
-                fechaISO: marcaTiempo.fechaISO,
-                fechaTexto: marcaTiempo.fechaTexto,
-                horaTexto: marcaTiempo.horaTexto,
-                fechaHora: marcaTiempo.completa,
-                productoId,
-                productoNombre,
-                cantidad,
-                stockAntes,
-                stockDespues,
-                categoria,
-                motivo,
-                referencia: referencia || ''
-            });
-        }
-
-        window.limpiarFiltrosSalidas = function() {
-            document.getElementById('filtro-salida-fecha').value = '';
-            document.getElementById('filtro-salida-prod').value = 'todos';
-            document.getElementById('filtro-salida-tipo').value = 'todos';
-            renderizarSalidas();
-        };
-
-        window.actualizarTasa = function() {
+        window.actualizarTasa = async function() {
             const val = parseFloat(document.getElementById('tasa-dia').value);
             if (val > 0) {
                 tasa = val;
-                localStorage.setItem('negocio_tasa', tasa);
-                calcularTotalVenta();
+                renderizarCarrito();
                 renderizarTodo();
+                await setDoc(doc(db, "configuracion", "general"), { tasa, factura: configFactura }, { merge: true });
             }
         };
 
@@ -660,7 +769,7 @@
         };
 
         function verificarCobrosPendientes(lanzarNotif = false) {
-            const hoy = new Date().toISOString().split('T')[0];
+            const hoy = obtenerFechaHoraActual().fechaISO;
             const deudasVencidas = ventas.filter(v => {
                 const restante = v.totalUsd - v.pagadoUsd;
                 return v.tipo === 'credito' && restante > 0.009 && v.fechaCobro && v.fechaCobro <= hoy;
@@ -688,35 +797,44 @@
             }
         }
 
-        window.agregarProducto = function(e) {
+        window.agregarProducto = async function(e) {
             e.preventDefault();
             const nombre = document.getElementById('prod-nombre').value.trim();
             const precio = parseFloat(document.getElementById('prod-precio').value);
-            const stock = parseInt(document.getElementById('prod-stock').value);
+            const stock = parseInt(document.getElementById('prod-stock').value, 10);
+            const id = String(Date.now());
 
-            productos.push({ id: Date.now(), nombre, precio, stock });
+            await setDoc(doc(db, "inventario", id), {
+                id,
+                nombre,
+                precio,
+                stock,
+                registradoPor: usuarioActualEmail
+            });
             e.target.reset();
-            guardarDatos();
         };
 
-        window.eliminarProducto = function(id) {
-            productos = productos.filter(p => p.id !== id);
-            guardarDatos();
+        window.eliminarProducto = async function(docId) {
+            await deleteDoc(doc(db, "inventario", docId));
         };
 
-        window.agregarCliente = function(e) {
+        window.agregarCliente = async function(e) {
             e.preventDefault();
             const nombre = document.getElementById('cli-nombre').value.trim();
             const telefono = document.getElementById('cli-telefono').value.trim();
+            const id = String(Date.now());
 
-            clientes.push({ id: Date.now(), nombre, telefono });
+            await setDoc(doc(db, "clientes", id), {
+                id,
+                nombre,
+                telefono,
+                registradoPor: usuarioActualEmail
+            });
             e.target.reset();
-            guardarDatos();
         };
 
-        window.eliminarCliente = function(id) {
-            clientes = clientes.filter(c => c.id !== id);
-            guardarDatos();
+        window.eliminarCliente = async function(docId) {
+            await deleteDoc(doc(db, "clientes", docId));
         };
 
         window.toggleClienteVenta = function() {
@@ -730,110 +848,251 @@
             }
         };
 
-        window.calcularTotalVenta = function() {
-            const prodId = parseInt(document.getElementById('venta-producto').value);
-            const cantidad = parseInt(document.getElementById('venta-cantidad').value) || 0;
-            const prod = productos.find(p => p.id === prodId);
-
-            if (prod && cantidad > 0) {
-                const totalUsd = prod.precio * cantidad;
-                const totalBs = totalUsd * tasa;
-                document.getElementById('preview-usd').textContent = `$${totalUsd.toFixed(2)}`;
-                document.getElementById('preview-bs').textContent = `${totalBs.toFixed(2)} Bs`;
+        window.actualizarPrecioUnitarioInput = function() {
+            const prodId = document.getElementById('venta-producto').value;
+            const prod = productos.find(p => String(p.id) === String(prodId) || p._docId === prodId);
+            const inputPrecio = document.getElementById('venta-precio-unit');
+            if (prod) {
+                inputPrecio.value = Number(prod.precio).toFixed(2);
             } else {
-                document.getElementById('preview-usd').textContent = `$0.00`;
-                document.getElementById('preview-bs').textContent = `0.00 Bs`;
+                inputPrecio.value = '';
             }
         };
 
-        window.registrarVenta = function(e) {
-            e.preventDefault();
-            const prodId = parseInt(document.getElementById('venta-producto').value);
-            const cantidad = parseInt(document.getElementById('venta-cantidad').value);
-            const tipo = document.getElementById('venta-tipo').value;
-            const clienteId = parseInt(document.getElementById('venta-cliente').value);
+        function calcularTotalCarritoUsd() {
+            return carritoFactura.reduce((acc, item) => acc + (item.cantidad * item.precioUnitarioUsd), 0);
+        }
 
-            const prod = productos.find(p => p.id === prodId);
+        function renderizarCarrito() {
+            const cont = document.getElementById('lista-carrito-factura');
+            const totalUsd = calcularTotalCarritoUsd();
+            const totalBs = totalUsd * tasa;
+
+            document.getElementById('preview-usd').textContent = `$${totalUsd.toFixed(2)}`;
+            document.getElementById('preview-bs').textContent = `${totalBs.toFixed(2)} Bs`;
+
+            if (!carritoFactura.length) {
+                cont.innerHTML = '<div class="carrito-vacio">Aún no has agregado productos a esta factura.</div>';
+                return;
+            }
+
+            cont.innerHTML = carritoFactura.map((item, idx) => {
+                const subtotal = item.cantidad * item.precioUnitarioUsd;
+                return `
+                    <div class="carrito-item">
+                        <div>
+                            <strong>${item.productoNombre}</strong>
+                            <div style="font-size: 0.78rem; color: var(--text-muted);">
+                                ${item.cantidad} und × $${item.precioUnitarioUsd.toFixed(2)} = <strong>$${subtotal.toFixed(2)}</strong>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-danger" onclick="quitarDelCarrito(${idx})">Quitar</button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.agregarAlCarrito = function() {
+            const prodId = document.getElementById('venta-producto').value;
+            const cantidad = parseInt(document.getElementById('venta-cantidad').value, 10) || 0;
+            const precioUnit = parseFloat(document.getElementById('venta-precio-unit').value);
+
+            const prod = productos.find(p => String(p.id) === String(prodId) || p._docId === prodId);
             if (!prod) return alert('Selecciona un producto válido.');
-            if (prod.stock < cantidad) return alert(`Stock insuficiente. Solo quedan ${prod.stock} unidades.`);
+            if (cantidad <= 0) return alert('Ingresa una cantidad mayor a 0.');
+            if (isNaN(precioUnit) || precioUnit <= 0) return alert('Ingresa un precio unitario válido.');
 
+            const existente = carritoFactura.find(item => item.productoDocId === prod._docId);
+            const cantidadEnCarrito = existente ? existente.cantidad : 0;
+            if (cantidadEnCarrito + cantidad > prod.stock) {
+                return alert(`Stock insuficiente para "${prod.nombre}". Disponible: ${prod.stock} und.`);
+            }
+
+            if (existente) {
+                existente.cantidad += cantidad;
+                existente.precioUnitarioUsd = precioUnit;
+            } else {
+                carritoFactura.push({
+                    productoDocId: prod._docId,
+                    productoId: prod.id,
+                    productoNombre: prod.nombre,
+                    cantidad,
+                    precioUnitarioUsd: precioUnit
+                });
+            }
+
+            document.getElementById('venta-cantidad').value = 1;
+            renderizarCarrito();
+        };
+
+        window.quitarDelCarrito = function(index) {
+            carritoFactura.splice(index, 1);
+            renderizarCarrito();
+        };
+
+        async function registrarMovimientoSalida(dbRef, { timestamp, fechaISO, fechaTexto, horaTexto, completa, productoId, productoNombre, cantidad, stockAntes, stockDespues, categoria, motivo, referencia }) {
+            const salidaId = `${timestamp}_${Math.random().toString(36).slice(2, 8)}`;
+            await setDoc(doc(dbRef, "salidas", salidaId), {
+                id: salidaId,
+                timestamp,
+                fechaISO,
+                fechaTexto,
+                horaTexto,
+                fechaHora: completa,
+                productoId,
+                productoNombre,
+                cantidad,
+                stockAntes,
+                stockDespues,
+                categoria,
+                motivo,
+                referencia: referencia || '',
+                registradoPor: usuarioActualEmail
+            });
+        }
+
+        window.registrarVenta = async function(e) {
+            e.preventDefault();
+            if (!carritoFactura.length) {
+                return alert('Agrega al menos un producto a la factura antes de registrar la venta.');
+            }
+
+            for (const item of carritoFactura) {
+                const prodActual = productos.find(p => p._docId === item.productoDocId);
+                if (!prodActual) {
+                    return alert(`El producto "${item.productoNombre}" ya no existe en inventario.`);
+                }
+                if (prodActual.stock < item.cantidad) {
+                    return alert(`Stock insuficiente de "${prodActual.nombre}". Quedan ${prodActual.stock} und.`);
+                }
+            }
+
+            const tipo = document.getElementById('venta-tipo').value;
+            const clienteId = document.getElementById('venta-cliente').value;
+            const totalUsd = calcularTotalCarritoUsd();
             const marcaTiempo = obtenerFechaHoraActual();
-            const totalUsd = prod.precio * cantidad;
+
             let clienteNombre = 'Cliente General';
             let abonoInicial = 0;
             let fechaCobro = null;
             let historialAbonos = [];
 
             if (tipo === 'credito') {
-                const cli = clientes.find(c => c.id === clienteId);
+                const cli = clientes.find(c => String(c.id) === String(clienteId) || c._docId === clienteId);
                 if (!cli) return alert('Para ventas a crédito debes registrar y seleccionar un cliente.');
                 clienteNombre = cli.nombre;
                 abonoInicial = parseFloat(document.getElementById('venta-abono-inicial').value) || 0;
-                if (abonoInicial > totalUsd) return alert('El abono inicial no puede ser mayor al total de la venta.');
+                if (abonoInicial > totalUsd + 0.009) {
+                    return alert('El abono inicial no puede ser mayor al total de la factura.');
+                }
                 fechaCobro = document.getElementById('venta-fecha-cobro').value;
 
                 if (abonoInicial > 0) {
                     historialAbonos.push({
                         fecha: marcaTiempo.completa,
                         monto: abonoInicial,
-                        tasa: tasa
+                        tasa: tasa,
+                        registradoPor: usuarioActualEmail
                     });
                 }
             }
 
-            const stockAntes = prod.stock;
-            prod.stock -= cantidad;
-            const stockDespues = prod.stock;
+            const btn = document.getElementById('btn-registrar-venta');
+            btn.disabled = true;
+            btn.textContent = "Guardando...";
 
-            const numFac = 'FAC-' + String(Date.now()).slice(-6);
-            const venta = {
-                id: Date.now(),
-                numeroFactura: numFac,
-                fecha: marcaTiempo.fechaTexto,
-                hora: marcaTiempo.horaTexto,
-                productoNombre: prod.nombre,
-                precioUnitarioUsd: prod.precio,
-                cantidad,
-                totalUsd,
-                tasaMomento: tasa,
-                tipo,
-                clienteId: tipo === 'credito' ? clienteId : null,
-                clienteNombre,
-                pagadoUsd: tipo === 'contado' ? totalUsd : abonoInicial,
-                fechaCobro,
-                abonos: historialAbonos
-            };
+            try {
+                const ventaId = String(marcaTiempo.timestamp);
+                const numFac = 'FAC-' + ventaId.slice(-6);
+                const itemsCopia = carritoFactura.map(it => ({
+                    productoId: it.productoId,
+                    productoNombre: it.productoNombre,
+                    cantidad: it.cantidad,
+                    precioUnitarioUsd: it.precioUnitarioUsd,
+                    subtotalUsd: it.cantidad * it.precioUnitarioUsd
+                }));
 
-            registrarMovimientoSalida({
-                productoId: prod.id,
-                productoNombre: prod.nombre,
-                cantidad,
-                stockAntes,
-                stockDespues,
-                categoria: tipo === 'credito' ? 'Venta Crédito' : 'Venta Contado',
-                motivo: tipo === 'credito' ? 'Venta a crédito' : 'Venta de contado',
-                referencia: `${numFac} • ${clienteNombre}`
-            });
+                const resumenProductos = itemsCopia
+                    .map(it => `${it.productoNombre} (x${it.cantidad})`)
+                    .join(', ');
 
-            ventas.unshift(venta);
-            e.target.reset();
-            toggleClienteVenta();
-            calcularTotalVenta();
-            guardarDatos();
-            mostrarAvisoSalidaAutomatica(`✓ Salida automática registrada: -${cantidad} und de "${prod.nombre}" (${marcaTiempo.completa}).`);
+                for (const item of carritoFactura) {
+                    const prodActual = productos.find(p => p._docId === item.productoDocId);
+                    const stockAntes = prodActual.stock;
+                    const stockDespues = stockAntes - item.cantidad;
+
+                    await updateDoc(doc(db, "inventario", prodActual._docId), {
+                        stock: stockDespues
+                    });
+
+                    await registrarMovimientoSalida(db, {
+                        timestamp: marcaTiempo.timestamp,
+                        fechaISO: marcaTiempo.fechaISO,
+                        fechaTexto: marcaTiempo.fechaTexto,
+                        horaTexto: marcaTiempo.horaTexto,
+                        completa: marcaTiempo.completa,
+                        productoId: prodActual.id,
+                        productoNombre: prodActual.nombre,
+                        cantidad: item.cantidad,
+                        stockAntes,
+                        stockDespues,
+                        categoria: tipo === 'credito' ? 'Venta Crédito' : 'Venta Contado',
+                        motivo: tipo === 'credito' ? 'Venta a crédito' : 'Venta de contado',
+                        referencia: `${numFac} • ${clienteNombre}`
+                    });
+                }
+
+                await setDoc(doc(db, "ventas", ventaId), {
+                    id: ventaId,
+                    timestamp: marcaTiempo.timestamp,
+                    fechaISO: marcaTiempo.fechaISO,
+                    numeroFactura: numFac,
+                    fecha: marcaTiempo.fechaTexto,
+                    hora: marcaTiempo.horaTexto,
+                    items: itemsCopia,
+                    productoNombre: resumenProductos,
+                    cantidad: itemsCopia.reduce((acc, it) => acc + it.cantidad, 0),
+                    totalUsd,
+                    tasaMomento: tasa,
+                    tipo,
+                    clienteId: tipo === 'credito' ? clienteId : null,
+                    clienteNombre,
+                    pagadoUsd: tipo === 'contado' ? totalUsd : abonoInicial,
+                    fechaCobro,
+                    abonos: historialAbonos,
+                    registradoPor: usuarioActualEmail
+                });
+
+                carritoFactura = [];
+                document.getElementById('venta-abono-inicial').value = 0;
+                toggleClienteVenta();
+                renderizarCarrito();
+                mostrarAvisoSalidaAutomatica(`✓ Factura ${numFac} guardada y salidas descontadas (${marcaTiempo.completa}).`);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "Confirmar y Registrar Factura";
+            }
         };
 
         window.abrirFactura = function(ventaId) {
-            ventaFacturaActualId = ventaId;
-            renderizarFactura(ventaId);
+            ventaFacturaActualId = String(ventaId);
+            renderizarFactura(ventaFacturaActualId);
             document.getElementById('modal-factura').classList.add('open');
         };
 
         function renderizarFactura(ventaId) {
-            const v = ventas.find(item => item.id === ventaId);
+            const v = ventas.find(item => String(item.id) === String(ventaId) || item._docId === ventaId);
             if (!v) return;
 
-            const precioUnit = v.precioUnitarioUsd || (v.totalUsd / v.cantidad);
+            const items = Array.isArray(v.items) && v.items.length
+                ? v.items
+                : [{
+                    productoNombre: v.productoNombre,
+                    cantidad: v.cantidad,
+                    precioUnitarioUsd: v.precioUnitarioUsd || (v.totalUsd / (v.cantidad || 1)),
+                    subtotalUsd: v.totalUsd
+                }];
+
             const totalBsHoy = v.totalUsd * tasa;
             const restanteUsd = Math.max(0, v.totalUsd - v.pagadoUsd);
             const restanteBs = restanteUsd * tasa;
@@ -843,7 +1102,7 @@
             const bloqueCredito = v.tipo === 'credito' ? `
                 <div class="factura-fila">
                     <span>Abonado ($):</span>
-                    <strong style="color: var(--success);">$${v.pagadoUsd.toFixed(2)}</strong>
+                    <strong style="color: var(--success);">$${Number(v.pagadoUsd).toFixed(2)}</strong>
                 </div>
                 <div class="factura-fila">
                     <span>Saldo Pendiente ($):</span>
@@ -851,6 +1110,18 @@
                 </div>
                 ${v.fechaCobro ? `<div class="factura-fila"><span>Fecha Límite Cobro:</span><span>${v.fechaCobro}</span></div>` : ''}
             ` : '';
+
+            const filasItems = items.map(it => {
+                const sub = it.subtotalUsd !== undefined ? it.subtotalUsd : (it.cantidad * it.precioUnitarioUsd);
+                return `
+                    <tr>
+                        <td>${it.productoNombre}</td>
+                        <td>${it.cantidad}</td>
+                        <td>$${Number(it.precioUnitarioUsd).toFixed(2)}</td>
+                        <td style="text-align:right;">$${Number(sub).toFixed(2)}</td>
+                    </tr>
+                `;
+            }).join('');
 
             document.getElementById('factura-contenido').innerHTML = `
                 <div class="factura-top">
@@ -880,19 +1151,14 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <tr>
-                            <td>${v.productoNombre}</td>
-                            <td>${v.cantidad}</td>
-                            <td>$${precioUnit.toFixed(2)}</td>
-                            <td style="text-align:right;">$${v.totalUsd.toFixed(2)}</td>
-                        </tr>
+                        ${filasItems}
                     </tbody>
                 </table>
 
                 <div class="factura-totales">
                     <div class="factura-fila factura-total-final">
                         <span>TOTAL ($):</span>
-                        <span>$${v.totalUsd.toFixed(2)}</span>
+                        <span>$${Number(v.totalUsd).toFixed(2)}</span>
                     </div>
                     <div class="factura-fila factura-total-final">
                         <span>TOTAL (Bs):</span>
@@ -908,16 +1174,16 @@
         }
 
         window.abrirModalAbono = function(ventaId) {
-            const venta = ventas.find(v => v.id === ventaId);
+            const venta = ventas.find(v => String(v.id) === String(ventaId) || v._docId === ventaId);
             if (!venta) return;
 
             const restante = venta.totalUsd - venta.pagadoUsd;
-            document.getElementById('abono-venta-id').value = venta.id;
+            document.getElementById('abono-venta-id').value = venta._docId;
             document.getElementById('modal-titulo').textContent = `Abonos • ${venta.clienteNombre}`;
             document.getElementById('modal-info-deuda').innerHTML = `
-                Producto: <strong>${venta.productoNombre} (x${venta.cantidad})</strong><br>
-                Total: <strong>$${venta.totalUsd.toFixed(2)}</strong> • 
-                Pagado: <strong style="color: var(--success)">$${venta.pagadoUsd.toFixed(2)}</strong><br>
+                Factura: <strong>${venta.numeroFactura || venta.id}</strong> • ${venta.productoNombre}<br>
+                Total: <strong>$${Number(venta.totalUsd).toFixed(2)}</strong> • 
+                Pagado: <strong style="color: var(--success)">$${Number(venta.pagadoUsd).toFixed(2)}</strong><br>
                 Restante: <strong style="color: var(--danger)">$${restante.toFixed(2)} (${(restante * tasa).toFixed(2)} Bs)</strong>
             `;
 
@@ -929,17 +1195,17 @@
             const lista = document.getElementById('lista-historial-abonos');
             const abonos = venta.abonos || [];
             lista.innerHTML = abonos.length
-                ? abonos.map(a => `<div class="abono-item"><span>📅 ${a.fecha}</span><strong>+$${a.monto.toFixed(2)} (${(a.monto * a.tasa).toFixed(2)} Bs)</strong></div>`).join('')
+                ? abonos.map(a => `<div class="abono-item"><span>📅 ${a.fecha}</span><strong>+$${Number(a.monto).toFixed(2)} (${(a.monto * a.tasa).toFixed(2)} Bs)</strong></div>`).join('')
                 : '<div class="empty-state" style="padding: 1rem;">Aún no hay abonos registrados.</div>';
 
             document.getElementById('modal-abono').classList.add('open');
         };
 
-        window.guardarNuevoAbono = function(e) {
+        window.guardarNuevoAbono = async function(e) {
             e.preventDefault();
-            const ventaId = parseInt(document.getElementById('abono-venta-id').value);
+            const docId = document.getElementById('abono-venta-id').value;
             const monto = parseFloat(document.getElementById('abono-monto-input').value);
-            const venta = ventas.find(v => v.id === ventaId);
+            const venta = ventas.find(v => v._docId === docId);
             if (!venta) return;
 
             const restante = venta.totalUsd - venta.pagadoUsd;
@@ -948,37 +1214,49 @@
             }
 
             const marcaTiempo = obtenerFechaHoraActual();
-            if (!venta.abonos) venta.abonos = [];
-            venta.abonos.push({
+            const nuevosAbonos = [...(venta.abonos || []), {
                 fecha: marcaTiempo.completa,
-                monto: monto,
-                tasa: tasa
-            });
+                monto,
+                tasa,
+                registradoPor: usuarioActualEmail
+            }];
+            const nuevoPagado = Math.min(venta.totalUsd, venta.pagadoUsd + monto);
 
-            venta.pagadoUsd = Math.min(venta.totalUsd, venta.pagadoUsd + monto);
-            guardarDatos();
-            abrirModalAbono(ventaId);
+            await updateDoc(doc(db, "ventas", docId), {
+                abonos: nuevosAbonos,
+                pagadoUsd: nuevoPagado
+            });
         };
 
-        window.agregarGasto = function(e) {
+        window.agregarGasto = async function(e) {
             e.preventDefault();
             const desc = document.getElementById('gasto-desc').value.trim();
             const montoUsd = parseFloat(document.getElementById('gasto-monto').value);
+            const marcaTiempo = obtenerFechaHoraActual();
+            const id = String(marcaTiempo.timestamp);
 
-            gastos.unshift({
-                id: Date.now(),
-                fecha: obtenerFechaHoraActual().fechaTexto,
+            await setDoc(doc(db, "gastos", id), {
+                id,
+                timestamp: marcaTiempo.timestamp,
+                fechaISO: marcaTiempo.fechaISO,
+                fecha: marcaTiempo.fechaTexto,
                 desc,
-                montoUsd
+                montoUsd,
+                registradoPor: usuarioActualEmail
             });
 
             e.target.reset();
-            guardarDatos();
         };
 
-        window.eliminarGasto = function(id) {
-            gastos = gastos.filter(g => g.id !== id);
-            guardarDatos();
+        window.eliminarGasto = async function(docId) {
+            await deleteDoc(doc(db, "gastos", docId));
+        };
+
+        window.limpiarFiltrosSalidas = function() {
+            document.getElementById('filtro-salida-fecha').value = '';
+            document.getElementById('filtro-salida-prod').value = 'todos';
+            document.getElementById('filtro-salida-tipo').value = 'todos';
+            renderizarSalidas();
         };
 
         window.renderizarSalidas = function() {
@@ -1022,17 +1300,140 @@
                 : '<tr><td colspan="6" class="empty-state">No hay salidas registradas para este filtro.</td></tr>';
         };
 
+        function normalizarFechaISO(venta) {
+            if (venta.fechaISO) return venta.fechaISO;
+            if (venta.fecha && venta.fecha.includes('/')) {
+                const [dd, mm, yyyy] = venta.fecha.split('/');
+                return `${yyyy}-${mm}-${dd}`;
+            }
+            return 'sin-fecha';
+        }
+
+        function renderizarVentasPorDia() {
+            const contenedor = document.getElementById('contenedor-ventas-por-dia');
+            if (!ventas.length) {
+                contenedor.innerHTML = '<div class="empty-state">Aún no has registrado ventas.</div>';
+                return;
+            }
+
+            const grupos = new Map();
+
+            for (const v of ventas) {
+                const iso = normalizarFechaISO(v);
+                if (!grupos.has(iso)) {
+                    grupos.set(iso, {
+                        fechaISO: iso,
+                        fechaTexto: v.fecha || iso,
+                        ventasDia: []
+                    });
+                }
+                grupos.get(iso).ventasDia.push(v);
+            }
+
+            const diasOrdenados = [...grupos.values()].sort((a, b) => b.fechaISO.localeCompare(a.fechaISO));
+
+            contenedor.innerHTML = diasOrdenados.map(grupo => {
+                const totalVendidoUsd = grupo.ventasDia.reduce((acc, v) => acc + Number(v.totalUsd || 0), 0);
+                const contadoUsd = grupo.ventasDia
+                    .filter(v => v.tipo === 'contado')
+                    .reduce((acc, v) => acc + Number(v.totalUsd || 0), 0);
+                const abonosCreditosDiaUsd = grupo.ventasDia
+                    .filter(v => v.tipo === 'credito')
+                    .reduce((acc, v) => acc + Number(v.pagadoUsd || 0), 0);
+                const cobradoDiaUsd = contadoUsd + abonosCreditosDiaUsd;
+                const creditoPendienteDiaUsd = grupo.ventasDia
+                    .filter(v => v.tipo === 'credito')
+                    .reduce((acc, v) => acc + Math.max(0, Number(v.totalUsd || 0) - Number(v.pagadoUsd || 0)), 0);
+                const gastosDiaUsd = gastos
+                    .filter(g => (g.fechaISO || '') === grupo.fechaISO || (g.fecha === grupo.fechaTexto))
+                    .reduce((acc, g) => acc + Number(g.montoUsd || 0), 0);
+                const netoCajaDiaUsd = cobradoDiaUsd - gastosDiaUsd;
+
+                const filasVentas = grupo.ventasDia.map(v => `
+                    <tr>
+                        <td data-label="Hora"><span class="hora-tag">${v.hora || v.fecha}</span></td>
+                        <td data-label="Factura"><strong>${v.numeroFactura || ('FAC-' + String(v.id).slice(-6))}</strong></td>
+                        <td data-label="Productos">${v.productoNombre}</td>
+                        <td data-label="Total ($)">$${Number(v.totalUsd).toFixed(2)}</td>
+                        <td data-label="Total (Bs)">${(Number(v.totalUsd) * tasa).toFixed(2)} Bs</td>
+                        <td data-label="Tipo"><span class="badge ${v.tipo === 'contado' ? 'badge-contado' : 'badge-credito'}">${v.tipo.toUpperCase()}</span></td>
+                        <td data-label="Factura"><button class="btn btn-sm btn-outline" onclick="abrirFactura('${v.id}')">🧾</button></td>
+                    </tr>
+                `).join('');
+
+                return `
+                    <div class="dia-bloque">
+                        <div class="cierre-dia-header">
+                            <div class="cierre-dia-top">
+                                <span class="cierre-dia-titulo">📅 ${formatearEtiquetaDia(grupo.fechaISO, grupo.fechaTexto)}</span>
+                                <span class="badge badge-contado">${grupo.ventasDia.length} venta(s)</span>
+                            </div>
+                            <div class="cierre-dia-grid">
+                                <div class="cierre-pill">
+                                    <span>Vendido del Día</span>
+                                    <strong>$${totalVendidoUsd.toFixed(2)}</strong>
+                                    <small>${(totalVendidoUsd * tasa).toFixed(2)} Bs</small>
+                                </div>
+                                <div class="cierre-pill">
+                                    <span>Cobrado en Caja</span>
+                                    <strong style="color: var(--success);">$${cobradoDiaUsd.toFixed(2)}</strong>
+                                    <small>${(cobradoDiaUsd * tasa).toFixed(2)} Bs</small>
+                                </div>
+                                <div class="cierre-pill">
+                                    <span>Crédito Pendiente</span>
+                                    <strong style="color: var(--warning, #d97706);">$${creditoPendienteDiaUsd.toFixed(2)}</strong>
+                                    <small>${(creditoPendienteDiaUsd * tasa).toFixed(2)} Bs</small>
+                                </div>
+                                <div class="cierre-pill">
+                                    <span>Gastos del Día</span>
+                                    <strong style="color: var(--danger);">$${gastosDiaUsd.toFixed(2)}</strong>
+                                    <small>${(gastosDiaUsd * tasa).toFixed(2)} Bs</small>
+                                </div>
+                                <div class="cierre-pill">
+                                    <span>Cierre Neto Caja</span>
+                                    <strong>$${netoCajaDiaUsd.toFixed(2)}</strong>
+                                    <small>${(netoCajaDiaUsd * tasa).toFixed(2)} Bs</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Hora</th>
+                                        <th>N°</th>
+                                        <th>Productos</th>
+                                        <th>Total ($)</th>
+                                        <th>Total (Bs)</th>
+                                        <th>Tipo</th>
+                                        <th>Ver</th>
+                                    </tr>
+                                </thead>
+                                <tbody>${filasVentas}</tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
         function renderizarTodo() {
-            const hoy = new Date().toISOString().split('T')[0];
+            const hoy = obtenerFechaHoraActual().fechaISO;
 
             const selProd = document.getElementById('venta-producto');
             const selCli = document.getElementById('venta-cliente');
             const filtroProd = document.getElementById('filtro-salida-prod');
+            const valorProdSeleccionado = selProd.value;
             const valorFiltroActual = filtroProd.value;
 
             selProd.innerHTML = productos.length
-                ? productos.map(p => `<option value="${p.id}">${p.nombre} - $${p.precio.toFixed(2)} (Disp: ${p.stock})</option>`).join('')
+                ? productos.map(p => `<option value="${p._docId}">${p.nombre} - $${Number(p.precio).toFixed(2)} (Disp: ${p.stock})</option>`).join('')
                 : '<option value="">Sin productos en inventario</option>';
+
+            if (valorProdSeleccionado && [...selProd.options].some(o => o.value === valorProdSeleccionado)) {
+                selProd.value = valorProdSeleccionado;
+            }
+            actualizarPrecioUnitarioInput();
 
             const salidasVentas = salidas.filter(s => s.categoria !== 'Salida Manual');
             const nombresUnicos = [...new Set([...productos.map(p => p.nombre), ...salidasVentas.map(s => s.productoNombre)])];
@@ -1043,41 +1444,23 @@
             }
 
             selCli.innerHTML = clientes.length
-                ? clientes.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('')
+                ? clientes.map(c => `<option value="${c._docId}">${c.nombre}</option>`).join('')
                 : '<option value="">Registra un cliente primero</option>';
 
-            calcularTotalVenta();
+            renderizarCarrito();
+            renderizarVentasPorDia();
 
             document.getElementById('tabla-inventario').innerHTML = productos.length 
                 ? productos.map(p => `
                     <tr>
                         <td data-label="Producto"><strong>${p.nombre}</strong></td>
-                        <td data-label="Precio ($)">$${p.precio.toFixed(2)}</td>
-                        <td data-label="Precio (Bs)">${(p.precio * tasa).toFixed(2)} Bs</td>
+                        <td data-label="Precio ($)">$${Number(p.precio).toFixed(2)}</td>
+                        <td data-label="Precio (Bs)">${(Number(p.precio) * tasa).toFixed(2)} Bs</td>
                         <td data-label="Stock"><span class="badge ${p.stock <= 3 ? 'badge-vencido' : 'badge-contado'}">${p.stock} und</span></td>
-                        <td data-label="Acción"><button class="btn btn-sm btn-danger" onclick="eliminarProducto(${p.id})">Eliminar</button></td>
+                        <td data-label="Acción"><button class="btn btn-sm btn-danger" onclick="eliminarProducto('${p._docId}')">Eliminar</button></td>
                     </tr>
                 `).join('')
                 : '<tr><td colspan="5" class="empty-state">No hay productos registrados aún.</td></tr>';
-
-            document.getElementById('tabla-ventas').innerHTML = ventas.length
-                ? ventas.map(v => `
-                    <tr>
-                        <td data-label="Fecha / Hora">
-                            <div class="fecha-hora-cell">
-                                <span class="fecha-tag">${v.fecha}</span>
-                                ${v.hora ? `<span class="hora-tag">${v.hora}</span>` : ''}
-                            </div>
-                        </td>
-                        <td data-label="Producto"><strong>${v.productoNombre}</strong></td>
-                        <td data-label="Cantidad">${v.cantidad}</td>
-                        <td data-label="Total ($)">$${v.totalUsd.toFixed(2)}</td>
-                        <td data-label="Total (Bs)">${(v.totalUsd * v.tasaMomento).toFixed(2)} Bs</td>
-                        <td data-label="Modalidad"><span class="badge ${v.tipo === 'contado' ? 'badge-contado' : 'badge-credito'}">${v.tipo.toUpperCase()}</span></td>
-                        <td data-label="Factura"><button class="btn btn-sm btn-outline" onclick="abrirFactura(${v.id})">🧾 Factura</button></td>
-                    </tr>
-                `).join('')
-                : '<tr><td colspan="7" class="empty-state">Aún no has registrado ventas.</td></tr>';
 
             const creditos = ventas.filter(v => v.tipo === 'credito');
             document.getElementById('tabla-creditos').innerHTML = creditos.length
@@ -1089,9 +1472,9 @@
                     return `
                         <tr class="${vencido ? 'fila-vencida' : ''}">
                             <td data-label="Cliente"><strong>${c.clienteNombre}</strong></td>
-                            <td data-label="Producto">${c.productoNombre} (x${c.cantidad})</td>
-                            <td data-label="Total ($)">$${c.totalUsd.toFixed(2)}</td>
-                            <td data-label="Pagado ($)" style="color: var(--success); font-weight: 700;">$${c.pagadoUsd.toFixed(2)}</td>
+                            <td data-label="Productos">${c.productoNombre}</td>
+                            <td data-label="Total ($)">$${Number(c.totalUsd).toFixed(2)}</td>
+                            <td data-label="Pagado ($)" style="color: var(--success); font-weight: 700;">$${Number(c.pagadoUsd).toFixed(2)}</td>
                             <td data-label="Debe ($)" style="color: ${saldado ? 'var(--text-muted)' : 'var(--danger)'}; font-weight: 700;">$${restante.toFixed(2)}</td>
                             <td data-label="Debe (Bs)">${(restante * tasa).toFixed(2)} Bs</td>
                             <td data-label="Fecha Cobro">
@@ -1102,10 +1485,10 @@
                             </td>
                             <td data-label="Acciones">
                                 <div class="acciones-grupo">
-                                    <button class="btn btn-sm ${saldado ? 'btn-secondary' : 'btn-success'}" onclick="abrirModalAbono(${c.id})">
+                                    <button class="btn btn-sm ${saldado ? 'btn-secondary' : 'btn-success'}" onclick="abrirModalAbono('${c.id}')">
                                         ${saldado ? 'Pagos' : 'Abonar'}
                                     </button>
-                                    <button class="btn btn-sm btn-outline" onclick="abrirFactura(${c.id})">🧾</button>
+                                    <button class="btn btn-sm btn-outline" onclick="abrirFactura('${c.id}')">🧾</button>
                                 </div>
                             </td>
                         </tr>
@@ -1116,14 +1499,14 @@
             document.getElementById('tabla-clientes').innerHTML = clientes.length
                 ? clientes.map(cli => {
                     const deuda = ventas
-                        .filter(v => v.tipo === 'credito' && v.clienteId === cli.id)
+                        .filter(v => v.tipo === 'credito' && (String(v.clienteId) === String(cli.id) || v.clienteId === cli._docId))
                         .reduce((acc, v) => acc + (v.totalUsd - v.pagadoUsd), 0);
                     return `
                         <tr>
                             <td data-label="Nombre"><strong>${cli.nombre}</strong></td>
                             <td data-label="Teléfono">${cli.telefono}</td>
                             <td data-label="Deuda Total">$${deuda.toFixed(2)}</td>
-                            <td data-label="Acción"><button class="btn btn-sm btn-danger" onclick="eliminarCliente(${cli.id})">Eliminar</button></td>
+                            <td data-label="Acción"><button class="btn btn-sm btn-danger" onclick="eliminarCliente('${cli._docId}')">Eliminar</button></td>
                         </tr>
                     `;
                 }).join('')
@@ -1134,19 +1517,19 @@
                     <tr>
                         <td data-label="Fecha">${g.fecha}</td>
                         <td data-label="Descripción"><strong>${g.desc}</strong></td>
-                        <td data-label="Monto ($)">$${g.montoUsd.toFixed(2)}</td>
-                        <td data-label="Monto (Bs)">${(g.montoUsd * tasa).toFixed(2)} Bs</td>
-                        <td data-label="Acción"><button class="btn btn-sm btn-danger" onclick="eliminarGasto(${g.id})">Eliminar</button></td>
+                        <td data-label="Monto ($)">$${Number(g.montoUsd).toFixed(2)}</td>
+                        <td data-label="Monto (Bs)">${(Number(g.montoUsd) * tasa).toFixed(2)} Bs</td>
+                        <td data-label="Acción"><button class="btn btn-sm btn-danger" onclick="eliminarGasto('${g._docId}')">Eliminar</button></td>
                     </tr>
                 `).join('')
                 : '<tr><td colspan="5" class="empty-state">No hay gastos registrados.</td></tr>';
 
             renderizarSalidas();
 
-            const totalCobrado = ventas.reduce((acc, v) => acc + v.pagadoUsd, 0);
-            const totalPorCobrar = ventas.reduce((acc, v) => acc + (v.totalUsd - v.pagadoUsd), 0);
-            const totalGastos = gastos.reduce((acc, g) => acc + g.montoUsd, 0);
-            const totalUnidadesSalidas = salidasVentas.reduce((acc, s) => acc + s.cantidad, 0);
+            const totalCobrado = ventas.reduce((acc, v) => acc + Number(v.pagadoUsd || 0), 0);
+            const totalPorCobrar = ventas.reduce((acc, v) => acc + Math.max(0, Number(v.totalUsd || 0) - Number(v.pagadoUsd || 0)), 0);
+            const totalGastos = gastos.reduce((acc, g) => acc + Number(g.montoUsd || 0), 0);
+            const totalUnidadesSalidas = salidasVentas.reduce((acc, s) => acc + Number(s.cantidad || 0), 0);
 
             document.getElementById('stat-ventas-usd').textContent = `$${totalCobrado.toFixed(2)}`;
             document.getElementById('stat-ventas-bs').textContent = `${(totalCobrado * tasa).toFixed(2)} Bs`;
@@ -1158,10 +1541,16 @@
             document.getElementById('stat-gastos-bs').textContent = `${(totalGastos * tasa).toFixed(2)} Bs`;
 
             document.getElementById('stat-salidas-und').textContent = `${totalUnidadesSalidas} und`;
-            document.getElementById('stat-salidas-mov').textContent = `${salidasVentas.length} venta(s)`;
+            document.getElementById('stat-salidas-mov').textContent = `${ventas.length} venta(s)`;
 
             verificarCobrosPendientes(false);
         }
+        if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
+
     </script>
 </body>
 </html>
