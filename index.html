@@ -521,6 +521,7 @@
         let configFactura = { nombre: NOMBRE_SISTEMA, extra: '' };
         let ventaFacturaActualId = null;
         let usuarioActualEmail = '';
+        let usuarioActualUid = '';
         let unsubscribers = [];
 
         document.getElementById('tasa-dia').value = tasa;
@@ -531,6 +532,20 @@
         const app = initializeApp(FIREBASE_CONFIG);
         const auth = getAuth(app);
         const db = getFirestore(app);
+
+        function obtenerUidActivo() {
+            const uid = auth.currentUser?.uid || usuarioActualUid;
+            if (!uid) throw new Error("No hay sesión activa.");
+            return uid;
+        }
+
+        function userColRef(coleccionNombre) {
+            return collection(db, "usuarios", obtenerUidActivo(), coleccionNombre);
+        }
+
+        function userDocRef(...segmentosRuta) {
+            return doc(db, "usuarios", obtenerUidActivo(), ...segmentosRuta);
+        }
 
         function limpiarSuscripciones() {
             unsubscribers.forEach(unsub => {
@@ -547,6 +562,14 @@
 
         function bloquearSistema(mensaje, tipo = "info") {
             limpiarSuscripciones();
+            usuarioActualUid = '';
+            usuarioActualEmail = '';
+            productos = [];
+            clientes = [];
+            ventas = [];
+            gastos = [];
+            salidas = [];
+            carritoFactura = [];
             document.body.classList.add('locked');
             document.getElementById('usuario-activo-label').textContent = '';
             if (mensaje) mostrarMensajeLogin(mensaje, tipo);
@@ -555,18 +578,18 @@
         function suscribirseColecciones() {
             limpiarSuscripciones();
 
-            unsubscribers.push(onSnapshot(collection(db, "inventario"), (snap) => {
+            unsubscribers.push(onSnapshot(userColRef("inventario"), (snap) => {
                 productos = snap.docs.map(d => ({ ...d.data(), id: d.data().id || d.id, _docId: d.id }));
                 actualizarPrecioUnitarioInput();
                 renderizarTodo();
             }));
 
-            unsubscribers.push(onSnapshot(collection(db, "clientes"), (snap) => {
+            unsubscribers.push(onSnapshot(userColRef("clientes"), (snap) => {
                 clientes = snap.docs.map(d => ({ ...d.data(), id: d.data().id || d.id, _docId: d.id }));
                 renderizarTodo();
             }));
 
-            unsubscribers.push(onSnapshot(collection(db, "ventas"), (snap) => {
+            unsubscribers.push(onSnapshot(userColRef("ventas"), (snap) => {
                 ventas = snap.docs
                     .map(d => ({ ...d.data(), id: d.data().id || d.id, _docId: d.id }))
                     .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
@@ -574,21 +597,21 @@
                 if (ventaFacturaActualId) renderizarFactura(ventaFacturaActualId);
             }));
 
-            unsubscribers.push(onSnapshot(collection(db, "gastos"), (snap) => {
+            unsubscribers.push(onSnapshot(userColRef("gastos"), (snap) => {
                 gastos = snap.docs
                     .map(d => ({ ...d.data(), id: d.data().id || d.id, _docId: d.id }))
                     .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
                 renderizarTodo();
             }));
 
-            unsubscribers.push(onSnapshot(collection(db, "salidas"), (snap) => {
+            unsubscribers.push(onSnapshot(userColRef("salidas"), (snap) => {
                 salidas = snap.docs
                     .map(d => ({ ...d.data(), id: d.data().id || d.id, _docId: d.id }))
                     .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
                 renderizarTodo();
             }));
 
-            unsubscribers.push(onSnapshot(doc(db, "configuracion", "general"), (snap) => {
+            unsubscribers.push(onSnapshot(userDocRef("configuracion", "general"), (snap) => {
                 if (snap.exists()) {
                     const data = snap.data();
                     if (typeof data.tasa === 'number' && data.tasa > 0) {
@@ -606,14 +629,23 @@
                     }
                     renderizarTodo();
                     if (ventaFacturaActualId) renderizarFactura(ventaFacturaActualId);
+                } else {
+                    tasa = 50.00;
+                    configFactura = { nombre: NOMBRE_SISTEMA, extra: '' };
+                    document.getElementById('tasa-dia').value = tasa;
+                    document.getElementById('cfg-negocio').value = configFactura.nombre;
+                    document.getElementById('cfg-extra').value = configFactura.extra;
+                    document.getElementById('header-nombre-negocio').textContent = NOMBRE_SISTEMA;
+                    renderizarTodo();
                 }
             }));
         }
 
-        function desbloquearSistema(email) {
-            usuarioActualEmail = email;
+        function desbloquearSistema(user) {
+            usuarioActualUid = user.uid;
+            usuarioActualEmail = user.email || user.uid;
             document.getElementById('login-mensaje').className = 'login-status';
-            document.getElementById('usuario-activo-label').textContent = email;
+            document.getElementById('usuario-activo-label').textContent = usuarioActualEmail;
             document.body.classList.remove('locked');
             suscribirseColecciones();
             verificarCobrosPendientes(true);
@@ -674,7 +706,7 @@
             }
             const autorizado = await verificarAutorizacionUsuario(user);
             if (autorizado) {
-                desbloquearSistema(user.email || user.uid);
+                desbloquearSistema(user);
             } else {
                 await signOut(auth);
                 bloquearSistema("Acceso denegado o revocado desde la administración.", "error");
@@ -725,7 +757,7 @@
             configFactura.extra = document.getElementById('cfg-extra').value;
             document.getElementById('header-nombre-negocio').textContent = configFactura.nombre.trim() || NOMBRE_SISTEMA;
             if (ventaFacturaActualId) renderizarFactura(ventaFacturaActualId);
-            await setDoc(doc(db, "configuracion", "general"), { tasa, factura: configFactura }, { merge: true });
+            await setDoc(userDocRef("configuracion", "general"), { tasa, factura: configFactura }, { merge: true });
         };
 
         window.actualizarTasa = async function() {
@@ -734,7 +766,7 @@
                 tasa = val;
                 renderizarCarrito();
                 renderizarTodo();
-                await setDoc(doc(db, "configuracion", "general"), { tasa, factura: configFactura }, { merge: true });
+                await setDoc(userDocRef("configuracion", "general"), { tasa, factura: configFactura }, { merge: true });
             }
         };
 
@@ -804,7 +836,7 @@
             const stock = parseInt(document.getElementById('prod-stock').value, 10);
             const id = String(Date.now());
 
-            await setDoc(doc(db, "inventario", id), {
+            await setDoc(userDocRef("inventario", id), {
                 id,
                 nombre,
                 precio,
@@ -815,7 +847,7 @@
         };
 
         window.eliminarProducto = async function(docId) {
-            await deleteDoc(doc(db, "inventario", docId));
+            await deleteDoc(userDocRef("inventario", docId));
         };
 
         window.agregarCliente = async function(e) {
@@ -824,7 +856,7 @@
             const telefono = document.getElementById('cli-telefono').value.trim();
             const id = String(Date.now());
 
-            await setDoc(doc(db, "clientes", id), {
+            await setDoc(userDocRef("clientes", id), {
                 id,
                 nombre,
                 telefono,
@@ -834,7 +866,7 @@
         };
 
         window.eliminarCliente = async function(docId) {
-            await deleteDoc(doc(db, "clientes", docId));
+            await deleteDoc(userDocRef("clientes", docId));
         };
 
         window.toggleClienteVenta = function() {
@@ -930,9 +962,9 @@
             renderizarCarrito();
         };
 
-        async function registrarMovimientoSalida(dbRef, { timestamp, fechaISO, fechaTexto, horaTexto, completa, productoId, productoNombre, cantidad, stockAntes, stockDespues, categoria, motivo, referencia }) {
+        async function registrarMovimientoSalida({ timestamp, fechaISO, fechaTexto, horaTexto, completa, productoId, productoNombre, cantidad, stockAntes, stockDespues, categoria, motivo, referencia }) {
             const salidaId = `${timestamp}_${Math.random().toString(36).slice(2, 8)}`;
-            await setDoc(doc(dbRef, "salidas", salidaId), {
+            await setDoc(userDocRef("salidas", salidaId), {
                 id: salidaId,
                 timestamp,
                 fechaISO,
@@ -1021,11 +1053,11 @@
                     const stockAntes = prodActual.stock;
                     const stockDespues = stockAntes - item.cantidad;
 
-                    await updateDoc(doc(db, "inventario", prodActual._docId), {
+                    await updateDoc(userDocRef("inventario", prodActual._docId), {
                         stock: stockDespues
                     });
 
-                    await registrarMovimientoSalida(db, {
+                    await registrarMovimientoSalida({
                         timestamp: marcaTiempo.timestamp,
                         fechaISO: marcaTiempo.fechaISO,
                         fechaTexto: marcaTiempo.fechaTexto,
@@ -1042,7 +1074,7 @@
                     });
                 }
 
-                await setDoc(doc(db, "ventas", ventaId), {
+                await setDoc(userDocRef("ventas", ventaId), {
                     id: ventaId,
                     timestamp: marcaTiempo.timestamp,
                     fechaISO: marcaTiempo.fechaISO,
@@ -1222,7 +1254,7 @@
             }];
             const nuevoPagado = Math.min(venta.totalUsd, venta.pagadoUsd + monto);
 
-            await updateDoc(doc(db, "ventas", docId), {
+            await updateDoc(userDocRef("ventas", docId), {
                 abonos: nuevosAbonos,
                 pagadoUsd: nuevoPagado
             });
@@ -1235,7 +1267,7 @@
             const marcaTiempo = obtenerFechaHoraActual();
             const id = String(marcaTiempo.timestamp);
 
-            await setDoc(doc(db, "gastos", id), {
+            await setDoc(userDocRef("gastos", id), {
                 id,
                 timestamp: marcaTiempo.timestamp,
                 fechaISO: marcaTiempo.fechaISO,
@@ -1249,7 +1281,7 @@
         };
 
         window.eliminarGasto = async function(docId) {
-            await deleteDoc(doc(db, "gastos", docId));
+            await deleteDoc(userDocRef("gastos", docId));
         };
 
         window.limpiarFiltrosSalidas = function() {
@@ -1545,12 +1577,12 @@
 
             verificarCobrosPendientes(false);
         }
-        if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
-  });
-}
 
+        if ("serviceWorker" in navigator) {
+            window.addEventListener("load", () => {
+                navigator.serviceWorker.register("./sw.js").catch(() => {});
+            });
+        }
     </script>
 </body>
 </html>
